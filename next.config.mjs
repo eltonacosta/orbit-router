@@ -108,6 +108,20 @@ const nextConfig = {
         source: "/systemone",
         destination: "/api/v1/systemone"
       },
+      // Additive OpenRouter-compatible surface. Kept separate from /v1 so
+      // upstream merges never touch the legacy contract.
+      //
+      // The exact `/orbit` entry MUST come first: `/orbit/:path*` also matches
+      // the bare path (with an empty match), so placing the catch-all first
+      // makes the bare route unreachable.
+      {
+        source: "/orbit",
+        destination: "/api/orbit/v1"
+      },
+      {
+        source: "/orbit/:path*",
+        destination: "/api/orbit/:path*"
+      },
       {
         source: "/v1beta/:path*",
         destination: "/api/v1beta/:path*"

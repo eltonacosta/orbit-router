@@ -7,6 +7,11 @@ import {
   verifyDashboardAuthToken,
 } from "@/lib/auth/dashboardSession";
 import { hasTrustedPeerHeaders } from "@/lib/auth/trustedPeer";
+import {
+  ORBIT_PUBLIC_PREFIXES,
+  ORBIT_PUBLIC_API_ROOTS,
+  ORBIT_PUBLIC_CATALOG_PATHS,
+} from "@/shared/constants/orbitApi";
 
 const CLI_TOKEN_HEADER = "x-9r-cli-token";
 const CLI_TOKEN_SALT = "9r-cli-auth";
@@ -39,12 +44,30 @@ const PUBLIC_API_PATHS = [
 
 // Public top-level prefixes (LLM API endpoints with their own API key auth).
 // Keep root-level rewrites here too: middleware runs before Next.js rewrites.
-const PUBLIC_PREFIXES = ["/v1", "/v1beta", "/api/v1", "/api/v1beta", "/codex", "/responses"];
+// /orbit is the additive, OpenRouter-compatible API. Like /v1 it authenticates
+// with an API key inside the handler, so the dashboard guard must not intercept
+// it. The paths come from the shared constants so they cannot drift from the
+// rewrites and the discovery payload.
+const PUBLIC_PREFIXES = [
+  "/v1",
+  "/v1beta",
+  "/api/v1",
+  "/api/v1beta",
+  ...ORBIT_PUBLIC_PREFIXES,
+  "/codex",
+  "/responses",
+];
+
+// The API root answers with capability discovery only (no model data, no
+// credentials), so clients can detect this gateway before they have a key.
+const PUBLIC_API_ROOTS = ORBIT_PUBLIC_API_ROOTS;
 
 // Read-only model catalog: served without an API key, local or not. Model pickers
 // and setup wizards probe it before any credential exists, and it only exposes
-// model ids/names — never provider credentials.
-const PUBLIC_CATALOG_PATHS = ["/v1/models", "/api/v1/models"];
+// model ids/names — never provider credentials. The orbit catalog mirrors /v1:
+// clients such as OpenRouter-compatible ones fetch it with no Authorization
+// header when syncing.
+const PUBLIC_CATALOG_PATHS = ["/v1/models", "/api/v1/models", ...ORBIT_PUBLIC_CATALOG_PATHS];
 
 // Always require JWT token regardless of requireLogin setting
 const ALWAYS_PROTECTED = [
@@ -154,6 +177,12 @@ function isPublicCatalog(pathname) {
   return PUBLIC_CATALOG_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
+// Capability discovery at the API root: no key needed (nothing sensitive is in
+// the payload), so a client can detect the gateway before it stores a key.
+function isPublicApiRoot(pathname) {
+  return PUBLIC_API_ROOTS.some((p) => pathname === p || pathname === `${p}/`);
+}
+
 function extractApiKey(request) {
   const authHeader = request.headers.get("Authorization");
   if (authHeader?.startsWith("Bearer ")) return authHeader.slice(7);
@@ -216,6 +245,7 @@ export const __test__ = {
   isLocalRequest,
   isPublicLlmApi,
   isPublicCatalog,
+  isPublicApiRoot,
   extractApiKey,
   canAccessPublicLlmApi,
   canAccessLocalOnlyRoute,
@@ -251,6 +281,9 @@ export async function proxy(request) {
 
   // Model catalog reads skip the key gate entirely — no key, local or remote.
   if (isPublicCatalog(pathname)) return NextResponse.next();
+
+  // API-root discovery is public for the same reason: it only describes endpoints.
+  if (isPublicApiRoot(pathname)) return NextResponse.next();
 
   if (isPublicLlmApi(pathname)) {
     if (await canAccessPublicLlmApi(request)) return NextResponse.next();

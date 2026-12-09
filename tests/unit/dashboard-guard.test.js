@@ -382,3 +382,53 @@ describe("dashboard guard helpers", () => {
     expect(__test__.extractApiKey(apiRequest)).toBe("header-key");
   });
 });
+
+// The /orbit surface is additive; the guard change is the security-relevant part
+// of that change, so it is pinned here explicitly.
+describe("dashboard guard: orbit API surface", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
+    mocks.getSettings.mockResolvedValue({ requireLogin: true });
+    mocks.validateApiKey.mockResolvedValue(false);
+    mocks.getConsistentMachineId.mockResolvedValue("cli-token");
+    mocks.verifyDashboardAuthToken.mockResolvedValue(false);
+  });
+
+  it("lets the public catalog through without a key", async () => {
+    expect(__test__.isPublicCatalog("/orbit/v1/models")).toBe(true);
+    expect(__test__.isPublicCatalog("/api/orbit/v1/models")).toBe(true);
+    // Not a prefix match: a sibling path must not inherit the exemption.
+    expect(__test__.isPublicCatalog("/orbit/v1/models-extra")).toBe(false);
+  });
+
+  it("lets API-root discovery through without a key", async () => {
+    expect(__test__.isPublicApiRoot("/orbit/v1")).toBe(true);
+    expect(__test__.isPublicApiRoot("/orbit/v1/")).toBe(true);
+    expect(__test__.isPublicApiRoot("/api/orbit/v1")).toBe(true);
+    // Exact match only — sub-paths are not discovery.
+    expect(__test__.isPublicApiRoot("/orbit/v1/chat/completions")).toBe(false);
+  });
+
+  it("does not widen access to any other subtree", () => {
+    const isPublicLlm = __test__.isPublicLlmApi;
+    expect(isPublicLlm("/orbit/v1/chat/completions")).toBe(true);
+    expect(isPublicLlm("/api/orbit/v1/chat/completions")).toBe(true);
+    // Prefix matching appends a slash, so these must all be false.
+    expect(isPublicLlm("/orbits")).toBe(false);
+    expect(isPublicLlm("/orbitX/chat")).toBe(false);
+    expect(isPublicLlm("/api/orbits")).toBe(false);
+    expect(isPublicLlm("/dashboard")).toBe(false);
+    expect(isPublicLlm("/api/settings")).toBe(false);
+  });
+
+  it("still requires a key for the orbit chat endpoint from a remote peer", async () => {
+    const response = await proxy(localRequest("/orbit/v1/chat/completions", {
+      host: "router.example.com",
+      "x-9r-real-ip": "203.0.113.50",
+    }));
+
+    expect(response.status).toBe(401);
+    expect(response.body.error).toBe("API key required for remote API access");
+  });
+});
