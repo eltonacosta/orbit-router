@@ -44,6 +44,7 @@ const systemItems = [
 export default function Sidebar({ onClose }) {
   const pathname = usePathname();
   const [mediaOpen, setMediaOpen] = useState(false);
+  const [orbitApiOpen, setOrbitApiOpen] = useState(false);
   const [enableTranslator, setEnableTranslator] = useState(false);
 
   useEffect(() => {
@@ -219,6 +220,48 @@ const isActive = (href) => {
                 <span className="text-[13px] font-medium">{item.label}</span>
               </Link>
             ))}
+
+            {/* Orbit API guide: same accordion pattern as Media Providers. */}
+            <button
+              onClick={() => setOrbitApiOpen((v) => !v)}
+              className={cn(
+                "w-full flex items-center gap-3 px-3 py-1 rounded-lg transition-all group",
+                pathname.startsWith("/dashboard/cli-tools/orbit-api")
+                  ? "bg-primary/10 text-primary"
+                  : "text-text-muted hover:bg-surface-2 hover:text-text-main"
+              )}
+            >
+              <span className="material-symbols-outlined text-[18px]">api</span>
+              <span className="text-[13px] font-medium flex-1 text-left">Orbit API</span>
+              <span className="material-symbols-outlined text-[14px] transition-transform" style={{ transform: orbitApiOpen ? "rotate(180deg)" : "rotate(0deg)" }}>
+                expand_more
+              </span>
+            </button>
+            {orbitApiOpen && (
+              <div className="pl-4">
+                <Link
+                  href="/dashboard/cli-tools/orbit-api"
+                  onClick={onClose}
+                  className={cn(
+                    "flex items-center gap-3 px-4 py-1 rounded-lg transition-all group",
+                    pathname === "/dashboard/cli-tools/orbit-api"
+                      ? "bg-primary/10 text-primary"
+                      : "text-text-muted hover:bg-surface-2 hover:text-text-main"
+                  )}
+                >
+                  <span className="material-symbols-outlined text-[16px]">menu_book</span>
+                  <span className="text-sm">Guia de uso</span>
+                </Link>
+                <Link
+                  href="/dashboard/cli-tools"
+                  onClick={onClose}
+                  className="flex items-center gap-3 px-4 py-1 rounded-lg transition-all group text-text-muted hover:bg-surface-2 hover:text-text-main"
+                >
+                  <span className="material-symbols-outlined text-[16px]">apps</span>
+                  <span className="text-sm">Todas as ferramentas</span>
+                </Link>
+              </div>
+            )}
 
             {/* Debug items (inside System section, before Settings) */}
             {debugItems.map((item) => {

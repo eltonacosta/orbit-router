@@ -163,6 +163,96 @@ export const CLI_TOOLS = {
       },
     ],
   },
+  // Additive, OpenRouter-compatible surface. Kept next to the other "guide"
+  // entries because it teaches a wire contract rather than configuring a CLI.
+  // Uses {{orbitUrl}} (not {{baseUrl}}) on purpose: DefaultToolCard appends /v1
+  // to {{baseUrl}}, which would silently point this guide at the legacy API.
+  "orbit-api": {
+    id: "orbit-api",
+    name: "Orbit API (OpenRouter-compatible)",
+    icon: "api",
+    color: "#7C3AED",
+    description: "Structured JSON and OpenRouter-style clients on /orbit/v1",
+    configType: "guide",
+    notes: [
+      {
+        type: "info",
+        text: "Orbit API is additive: /v1 keeps exactly the same behavior. Use it when a client reads supported_parameters from /models or calls GET /key.",
+      },
+      {
+        type: "warning",
+        text: "Do not point a client at /v1 expecting supported_parameters or /key. Those live only on /orbit/v1, by design.",
+      },
+    ],
+    guideSteps: [
+      {
+        step: 1,
+        title: "Choose the base URL",
+        desc: "Every Orbit API endpoint is rooted here. It already includes /orbit/v1.",
+        value: "{{orbitUrl}}",
+        copyable: true,
+      },
+      {
+        step: 2,
+        title: "API Key",
+        desc: "Same key as /v1. The catalog is public; chat and /key require the key.",
+        type: "apiKeySelector",
+      },
+      {
+        step: 3,
+        title: "Read the catalog",
+        desc: "Each model now carries supported_parameters, so clients can decide which structured-output mode it accepts. Pricing is intentionally not published: this gateway forwards your own provider credentials and does not bill per token.",
+        value: "curl {{orbitUrl}}/models",
+        copyable: true,
+      },
+      {
+        step: 4,
+        title: "Validate the credential",
+        desc: "OpenRouter clients call this on save. Without it they mark the key as suspended.",
+        value: "curl -H \"Authorization: Bearer {{apiKey}}\" {{orbitUrl}}/key",
+        copyable: true,
+      },
+      {
+        step: 5,
+        title: "Select a model",
+        desc: "Use any id published by the catalog above.",
+        type: "modelSelector",
+      },
+      {
+        step: 6,
+        title: "Request strict JSON",
+        desc: "Add orbit.validate_json_schema: true to reject an answer that is not valid JSON or does not match the schema. Without it, the behavior is identical to /v1.",
+      },
+    ],
+    codeBlock: {
+      language: "bash",
+      code: `# Ask for a specific JSON shape and validate it on the gateway
+curl -s {{orbitUrl}}/chat/completions \\
+  -H "Authorization: Bearer {{apiKey}}" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "{{model}}",
+    "messages": [{ "role": "user", "content": "Resuma citologia em JSON." }],
+    "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "summary",
+        "strict": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "title": { "type": "string" },
+            "topics": { "type": "array", "items": { "type": "string" } }
+          },
+          "required": ["title", "topics"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "orbit": { "validate_json_schema": true }
+  }'`,
+    },
+  },
   opencode: {
     id: "opencode",
     name: "OpenCode",

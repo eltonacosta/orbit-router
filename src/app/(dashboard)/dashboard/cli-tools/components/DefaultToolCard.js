@@ -27,9 +27,17 @@ export default function DefaultToolCard({ toolId, tool, isExpanded, onToggle, ba
     const baseUrlWithV1 = normalizedBaseUrl.endsWith("/v1") 
       ? normalizedBaseUrl 
       : `${normalizedBaseUrl}/v1`;
-    
+
+    // Additive API root. The suffix here is /orbit/v1, not /v1: guides that teach
+    // the OpenRouter-compatible surface must not be rewritten to the legacy path.
+    const orbitBase = normalizedBaseUrl.replace(/\/v1$/, "");
+    const orbitBaseUrl = orbitBase.endsWith("/orbit/v1")
+      ? orbitBase
+      : `${orbitBase}/orbit/v1`;
+
     return text
       .replace(/\{\{baseUrl\}\}/g, baseUrlWithV1)
+      .replace(/\{\{orbitUrl\}\}/g, orbitBaseUrl)
       .replace(/\{\{apiKey\}\}/g, keyToUse)
       .replace(/\{\{model\}\}/g, modelValue || "provider/model-id");
   };
