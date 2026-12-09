@@ -1,6 +1,7 @@
 # v0.5.128 (2026-12-05)
 
 ## Features
+- **Orbit API**: add an additive, OpenRouter-compatible surface at `/orbit/v1` (`/api/orbit/v1`) — catalog with `supported_parameters`, `GET /key` credential validation, API-root discovery, and opt-in strict JSON Schema validation (`orbit.validate_json_schema`). Pricing is intentionally not published: the gateway forwards caller credentials and does not bill per token. The legacy `/v1` contract is untouched, so upstream merges never conflict here. See FORK.md §13.
 - **RTK**: add pytest and `go test -json` filters that keep failures verbatim (whole FAILURES/ERRORS section, every line of a failed test, package and build errors) while dropping passing output; normalize ANSI/OSC, carriage-return redraws and trailing blanks upstream-style, and exempt Read/read_file/view results so a later Edit still matches the bytes on disk.
 - **Dashboard**: add Reconnect to an OAuth connection — rerun the provider login and write the new tokens onto the same row, keeping id, name, priority, settings and clearing stale errors and locks.
 - **OpenCode Go**: register `jev-1.14` as a System One model and route `/v1/systemone` through the Go lane.

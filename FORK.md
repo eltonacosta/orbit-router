@@ -564,7 +564,91 @@ não introduzem modificações próprias.
 
 ---
 
-## 13. Sincronizando com o upstream
+## 13. API compatível com OpenRouter (`/orbit/v1`, aditiva)
+
+O `/v1` deste fork é o contrato histórico herdado do upstream e permanece **intocado**. Alguns clientes
+construídos para o OpenRouter, porém, leem campos que o `/v1` nunca publicou e por isso recusam os modelos do
+gateway antes mesmo de chamar o modelo:
+
+- `/v1/models` publica o objeto `capabilities` deste router, mas não `supported_parameters`. Clientes
+  OpenRouter usam `supported_parameters` para decidir se o modelo aceita `response_format`/`structured_outputs`
+  e, sem o campo, classificam **todo** modelo como inelegível (falha do lado do cliente, sem request ao gateway).
+- Não existe `GET /key`, usado para validar uma credencial no cadastro. O `/v1/key` responde 404.
+
+Para resolver isso sem risco de merge com o upstream, foi criada uma **API paralela** em `/orbit/v1`
+(`/api/orbit/v1` internamente). Nenhuma linha de `/v1` foi alterada — verificado com o mesmo cliente antes e
+depois: o `/v1` continua sem `supported_parameters`, sem `pricing`, sem `/key`, e o cliente continua recusando
+os modelos ali (comportamento esperado e preservado).
+
+### Endpoints
+
+| Endpoint | Função |
+| --- | --- |
+| `GET /orbit/v1` | Descoberta: endpoints e extensões. Público (sem chave), como o catálogo. |
+| `GET /orbit/v1/models` | Catálogo de `buildModelsList` + `supported_parameters` no vocabulário OpenRouter. Público. Sem `pricing` (ver abaixo). |
+| `GET /orbit/v1/key` | Validação de credencial (`{ data: { label, usage, limit, is_free_tier } }`). CSPRNG. |
+| `POST /orbit/v1/chat/completions` | Delega ao `handleChat` existente (auth, combos, contas, tradução, streaming). |
+
+### Capacidades: models.dev alimenta limites, não o preço publicado
+
+O sync diário pré-existente (`src/lib/modelCatalog/sync.js`, `https://models.dev/api.json`) alimenta
+**limites de contexto/saída** e **modalidades** por provider+modelo. Esses valores entram em
+`capabilities.js` (via `setCatalogSource`/`globalThis.__9rCatalogSource`) e são a base do `supported_parameters`
+que a rota publica.
+
+**`pricing` não é publicado — de propósito.** O gateway não cobra por token: ele encaminha a credencial do
+próprio usuário, então o preço de uma chamada pertence a quem a financia, não ao roteador. A primeira
+implementação derivava um número de uma tabela de custos e chegou a publicar tarifa paga para um modelo
+gratuito (`opencode:deepseek-v4.1-flash-free` no models.dev = 0/0). Omitir é a resposta correta; clientes
+que dependem de `pricing` fazem a própria contabilidade. Se algum dia for desejado preço por modelo, a fonte
+já existe (`src/lib/db/repos/pricingRepo.js`), mas a decisão precisa ser explícita.
+
+`supported_parameters` é deliberadamente conservador:
+
+- `structured_outputs` é anunciado quando o schema chega ao modelo (transporte `openai`, `claude` via prompt +
+  beta, e nós `openai-compatible-*` via fallback). **Gemini não anuncia**, porque o tradutor descarta o campo.
+- `temperature` **não** é anunciado: o gateway remove o parâmetro para famílias inteiras (todos os Claude,
+  vários modelos do GitHub) porque o upstream rejeita. Anunciar convidaria o cliente a enviar algo que o
+  gateway descarta.
+
+### Validação estrita opt-in
+
+O `/v1` converte `json_schema` em `json_object` + prompt para upstreams sem Structured Output nativo, e deixa a
+validação para o cliente. A rota `/orbit/v1` aceita uma extensão por request:
+
+```json
+{ "orbit": { "validate_json_schema": true } }
+```
+
+Com ela, uma resposta que não é JSON válido ou não satisfaz o schema vira erro explícito `502`
+(`type: "invalid_response_error"`, `code: "json_schema_validation_failed"`, com `details[].path`/`message`),
+em vez de sucesso com conteúdo malformado. Sem a extensão, o comportamento é idêntico ao `/v1`.
+
+A extensão é **removida do corpo antes do dispatch**: é instrução do gateway, não parâmetro do upstream. Provedores
+estritos rejeitam campos desconhecidos (Groq 400, Mistral 422 `extra_forbidden`) e o tradutor OpenAI repassa chaves
+desconhecidas intactas — deixá-la no body faria a opção quebrar justamente os pedidos que ela deveria validar.
+Uma resposta com `tool_calls` e sem texto é um resultado legítimo e passa direto (não vira 502).
+
+O validador é próprio (`open-sse/utils/jsonSchema.js`), sem dependências: o `ajv` do repositório está apenas em
+`devDependencies` e não existe na imagem standalone. O contrato é **estrito**: um schema que usa keyword fora do
+subconjunto implementado é rejeitado com erro, em vez de validar nada em silêncio. As keywords aceitas são
+publicadas em `GET /orbit/v1` (`limits.json_schema_keywords`) e incluem `$ref` local, tuple `items`,
+`patternProperties`, `not` e os limites numéricos/coleção. `pattern` tem guarda contra backtracking catastrófico
+(padrão longo ou quantificador aninhado é rejeitado): o padrão vem do cliente e o valor do modelo, então um regex
+patológico congelaria o event loop compartilhado.
+
+### Registro mínimo
+
+A superfície aditiva exige apenas dois pontos de registro: `next.config.mjs` (rewrites `/orbit` e `/orbit/:path*`,
+com a rota exata **antes** da catch-all — caso contrário `/orbit` fica inalcançável) e `src/dashboardGuard.js`.
+Os paths públicos vêm de `src/shared/constants/orbitApi.js`, então guard, discovery e testes não podem divergir.
+O restante são arquivos novos, o que mantém merges do upstream sem conflito nessas áreas.
+
+Testes: `tests/unit/orbit-openrouter-compat.test.js`, `tests/unit/orbit-json-schema.test.js` e os casos de
+`/orbit` em `tests/unit/dashboard-guard.test.js` (prefixo público não pode abrir `/orbits`, `/orbitX` ou
+qualquer outra subárvore).
+
+## 14. Sincronizando com o upstream
 
 Para atualizar a partir do 9router oficial:
 
