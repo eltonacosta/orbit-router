@@ -74,3 +74,44 @@ export function wantsStrictSchemaValidation(body) {
   const extension = body?.[ORBIT_EXTENSION_KEY];
   return extension?.[ORBIT_VALIDATE_SCHEMA_FIELD] === true;
 }
+
+/**
+ * Fields the Orbit surface strips before dispatch.
+ *
+ * The gateway owns routing (one provider per model), so it does not honor
+ * OpenRouter's per-request routing/privacy hints: `order`/`only`/`sort` pin an
+ * upstream provider and `data_collection`/`zdr` are privacy controls. Dragging
+ * them through would either be silently ignored by the upstream or rejected —
+ * OpenCode's Responses lane answers 400 "provider: cannot be represented by
+ * openai-responses". This is a deliberate narrowing of the compatibility
+ * surface; the legacy /v1 keeps forwarding the field.
+ *
+ * Frozen: this is a contract, not a tuning knob.
+ */
+export const ORBIT_GATEWAY_ONLY_BODY_FIELDS = Object.freeze(["provider"]);
+
+/**
+ * Rebuild the chat body without gateway-only instructions.
+ *
+ * Returns the original object when nothing needs removing so the route can skip
+ * the extra serialization. Unknown fields are preserved on purpose: this must
+ * not become a whitelist that silently drops client parameters.
+ *
+ * @param {unknown} body
+ * @returns {unknown}
+ */
+export function stripOrbitGatewayFields(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return body;
+  let clean = body;
+  for (const field of ORBIT_GATEWAY_ONLY_BODY_FIELDS) {
+    if (field in clean) {
+      if (clean === body) clean = { ...body };
+      delete clean[field];
+    }
+  }
+  if (ORBIT_EXTENSION_KEY in clean) {
+    if (clean === body) clean = { ...body };
+    delete clean[ORBIT_EXTENSION_KEY];
+  }
+  return clean;
+}
