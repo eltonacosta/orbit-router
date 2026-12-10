@@ -93,7 +93,7 @@ RUN mkdir -p /app/data && chown -R node:node /app && \
 # Avoid a full distribution upgrade in the runtime image. It makes builds less
 # reproducible and is unrelated to installing the runtime entrypoint helper.
 RUN apk add --no-cache su-exec ffmpeg && \
-  printf '#!/bin/sh\nchown -R node:node /app/data /app/data-home 2>/dev/null\nexec su-exec node "$@"\n' > /entrypoint.sh && \
+  printf '#!/bin/sh\nchown -R node:node /app/data /app/data-home 2>/dev/null\n# Warn loudly when DATA_DIR is not its own mount: the app runs fine and loses\n# every provider and key on the next redeploy. Same check as isDataDirMounted()\n# in src/lib/dataDir.js (mount table first, then device id), measured on both\n# a volume-less container and one with a named volume.\nif ! grep -qs " /app/data " /proc/mounts; then\n  if [ "$(stat -c %%d /app/data 2>/dev/null)" = "$(stat -c %%d /app 2>/dev/null)" ]; then\n    echo "[DATA_DIR] WARNING: /app/data is not a mount point." >&2\n    echo "[DATA_DIR] State will be LOST on the next deploy. Mount a volume at /app/data." >&2\n    echo "[DATA_DIR] GET /api/health reports storage.durable=false while this is true." >&2\n  fi\nfi\nexec su-exec node "$@"\n' > /entrypoint.sh && \
   chmod +x /entrypoint.sh
 
 EXPOSE 20128

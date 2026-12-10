@@ -629,6 +629,21 @@ estritos rejeitam campos desconhecidos (Groq 400, Mistral 422 `extra_forbidden`)
 desconhecidas intactas — deixá-la no body faria a opção quebrar justamente os pedidos que ela deveria validar.
 Uma resposta com `tool_calls` e sem texto é um resultado legítimo e passa direto (não vira 502).
 
+### Campos de roteamento do OpenRouter (`provider`)
+
+Clientes OpenRouter enviam `provider: { require_parameters: true }` quando exigem que o modelo escolhido honre
+`response_format` (o Me Prepara envia em toda requisição `json_schema`). Neste gateway o roteamento é dele —
+um provider por modelo — e ele **não honra** os hints `order`/`only`/`sort` nem os controles de privacidade
+`data_collection`/`zdr`. Repassá-los não os aplica: ou são ignorados, ou são rejeitados por upstreams estritos
+(a lane Responses do OpenCode responde `400 provider: cannot be represented by openai-responses`, derrubando um
+pedido que sem o campo passaria).
+
+`stripOrbitGatewayFields` remove `provider` (e a extensão `orbit`) no `/orbit/v1`, preservando o resto do corpo e
+**sem virar whitelist**: campos desconhecidos continuam passando. É um estreitamento deliberado da superfície
+compatível — quem depende de ZDR/ordem de provider precisa do `/v1` legado, que mantém o comportamento antigo.
+Testes: `tests/unit/orbit-gateway-fields.test.js` e `tests/unit/orbit-chat-route.test.js` (este último prova a
+remoção no request reconstruído, a ausência do `content-length` original e a passagem intacta de parâmetros do cliente).
+
 O validador é próprio (`open-sse/utils/jsonSchema.js`), sem dependências: o `ajv` do repositório está apenas em
 `devDependencies` e não existe na imagem standalone. O contrato é **estrito**: um schema que usa keyword fora do
 subconjunto implementado é rejeitado com erro, em vez de validar nada em silêncio. As keywords aceitas são
@@ -644,7 +659,8 @@ com a rota exata **antes** da catch-all — caso contrário `/orbit` fica inalca
 Os paths públicos vêm de `src/shared/constants/orbitApi.js`, então guard, discovery e testes não podem divergir.
 O restante são arquivos novos, o que mantém merges do upstream sem conflito nessas áreas.
 
-Testes: `tests/unit/orbit-openrouter-compat.test.js`, `tests/unit/orbit-json-schema.test.js` e os casos de
+Testes: `tests/unit/orbit-openrouter-compat.test.js`, `tests/unit/orbit-json-schema.test.js`,
+`tests/unit/orbit-gateway-fields.test.js` e os casos de
 `/orbit` em `tests/unit/dashboard-guard.test.js` (prefixo público não pode abrir `/orbits`, `/orbitX` ou
 qualquer outra subárvore).
 
