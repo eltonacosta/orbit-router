@@ -32,6 +32,8 @@ const ALIAS_TOKENS = [
   "nous","nous-portal","nous-research","ns",
   "odg","opendesign","opendesign-go","dr","relay","deeprelay",
   "qc","qctp","qwencloud","qwen-cloud",
+  "gaip","google-ai-plan",
+  "cgt","chatgpt","chatgpt-plan","siwc","vultr-free",
 ];
 
 // Sort idToAlias by key — runtime accesses by key, order is irrelevant (content-based)

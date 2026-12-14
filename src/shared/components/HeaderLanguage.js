@@ -16,6 +16,10 @@ export default function HeaderLanguage() {
   return (
     <>
       <button
+        type="button"
+        aria-label="Change language"
+        aria-haspopup="dialog"
+        aria-expanded={open}
         onClick={() => setOpen(true)}
         className="flex items-center justify-center p-2 rounded-lg text-text-muted hover:text-text-main hover:bg-black/5 dark:hover:bg-white/5 transition-all"
         title="Language"

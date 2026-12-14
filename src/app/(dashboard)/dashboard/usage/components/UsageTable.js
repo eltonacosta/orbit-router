@@ -167,20 +167,28 @@ export default function UsageTable({
                 <th
                   key={col.field}
                   className={`px-6 py-3 cursor-pointer hover:bg-bg-subtle/50 ${col.align === "right" ? "text-right" : ""}`}
+                  scope="col"
+                  aria-sort={sortBy === col.field ? (sortOrder === "asc" ? "ascending" : "descending") : undefined}
                   onClick={() => onToggleSort(tableType, col.field)}
                 >
-                  {col.label}{" "}
-                  <SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} />
+                  <button type="button" className="uppercase text-inherit">
+                    {col.label}{" "}
+                    <SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} />
+                  </button>
                 </th>
               ))}
               {valueColumns.map((col) => (
                 <th
                   key={col.field}
                   className="px-6 py-3 text-right cursor-pointer hover:bg-bg-subtle/50"
+                  scope="col"
+                  aria-sort={sortBy === col.field ? (sortOrder === "asc" ? "ascending" : "descending") : undefined}
                   onClick={() => onToggleSort(tableType, col.field)}
                 >
-                  {col.label}{" "}
-                  <SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} />
+                  <button type="button" className="uppercase text-inherit">
+                    {col.label}{" "}
+                    <SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} />
+                  </button>
                 </th>
               ))}
             </tr>
@@ -194,14 +202,14 @@ export default function UsageTable({
                   onClick={() => toggleGroup(group.groupKey)}
                 >
                   <td className="px-6 py-3">
-                    <div className="flex items-center gap-2">
-                      <span className={`material-symbols-outlined text-[18px] text-text-muted transition-transform ${expanded.has(group.groupKey) ? "rotate-90" : ""}`}>
+                    <button type="button" aria-expanded={expanded.has(group.groupKey)} className="flex items-center gap-2 text-left">
+                      <span aria-hidden="true" className={`material-symbols-outlined text-[18px] text-text-muted transition-transform ${expanded.has(group.groupKey) ? "rotate-90" : ""}`}>
                         chevron_right
                       </span>
                       <span className={`font-medium transition-colors ${group.summary.pending > 0 ? "text-primary" : ""}`}>
                         {group.groupKey}
                       </span>
-                    </div>
+                    </button>
                   </td>
                   {renderSummaryCells(group)}
                   <ValueCells item={group.summary} viewMode={viewMode} isSummary />

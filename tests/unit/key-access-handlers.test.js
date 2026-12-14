@@ -20,22 +20,23 @@ vi.mock("@/lib/localDb", () => ({
   getComboByName: async (name) => fx.combos.find((c) => c.name === name) || null,
   getProviderNodes: async () => [],
   getCombos: async () => fx.combos,
-  getProviderConnections: async () => [],
+  // The public catalog only lists configured or no-auth providers.
+  getProviderConnections: async () => [{ id: "test-openai", provider: "openai", authType: "apikey", isActive: true }],
   getProviderConnectionById: async () => null,
   getCustomModels: async () => [],
 }));
 vi.mock("@/lib/disabledModelsDb", () => ({ getDisabledModels: async () => ({}) }));
 vi.mock("@/lib/db/repos/combosRepo.js", () => ({ getCombos: async () => fx.combos }));
-vi.mock("@/lib/db/repos/apiKeysRepo.js", () => ({ getApiKeyByKey: async (k) => fx.keys[k] || null }));
+vi.mock("@/lib/db/repos/apiKeysRepo.js", () => ({
+  getApiKeyByKey: async (k) => fx.keys[k] || null,
+  getApiKeyPeriodUsage: async (k) => ({ tokens: k === "sk-limited" ? 5 : 0, cost: 0 }),
+}));
 vi.mock("@/lib/usageDb.js", () => ({ saveRequestUsage: vi.fn() }));
-vi.mock("@/sse/services/auth.js", () => ({
+vi.mock("@/sse/services/auth.js", async () => ({
   getProviderCredentials: mocks.getProviderCredentials,
   markAccountUnavailable: vi.fn(async () => ({ shouldFallback: false })),
   clearAccountError: vi.fn(),
-  extractApiKey: (request) => {
-    const a = request.headers.get("Authorization");
-    return a?.startsWith("Bearer ") ? a.slice(7) : request.headers.get("x-api-key");
-  },
+  extractApiKey: (await import("@/shared/utils/keyLimits.js")).extractClientApiKey,
   isValidApiKey: async () => true,
 }));
 vi.mock("@/sse/services/tokenRefresh.js", () => ({
@@ -141,6 +142,26 @@ describe("chat (/v1/chat/completions, /v1/messages, /v1/responses all use handle
     const tried = mocks.handleChatCore.mock.calls.map(([a]) => a.modelInfo.model);
     expect(tried).toEqual(["model-a", "model-b"]);
   });
+  it("rejects expired and over-budget keys before provider lookup without restricting the public catalog", async () => {
+    fx.keys["sk-expired"] = { ...fx.keys["sk-open"], expiresAt: "2000-01-01T00:00:00.000Z" };
+    fx.keys["sk-limited"] = { ...fx.keys["sk-open"], key: "sk-limited", limit: { type: "tokens", value: 5, reset: "daily" } };
+    const expired = await chat("openai/model-b", "sk-expired");
+    expect(expired.status).toBe(401);
+    expect((await expired.json()).error.code).toBe("key_expired");
+    expect(expired.headers.get("x-should-retry")).toBe("false");
+
+    const limited = await handleChat(post("/v1/chat/completions?key=sk-limited", {
+      model: "openai/model-b", messages: [{ role: "user", content: "hi" }],
+    }));
+    expect(limited.status).toBe(429);
+    expect((await limited.json()).error.code).toBe("quota_exceeded");
+    expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(limited.headers.get("x-should-retry")).toBe("false");
+    expect(mocks.getProviderCredentials).not.toHaveBeenCalled();
+    const catalog = await modelsRoute.GET(new Request("http://localhost/v1/models", { headers: auth("sk-expired") }));
+    expect(catalog.status).toBe(200);
+  });
+
   it("bypass check: a restricted key sent as x-goog-api-key on the Gemini-compatible route is still restricted", async () => {
     const res = await geminiRoute.POST(
       new Request("http://localhost/v1beta/models/openai/model-a:generateContent", {

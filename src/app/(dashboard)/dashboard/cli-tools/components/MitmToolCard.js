@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { useDialogBehavior } from "@/shared/components/Modal";
 import { Card, Button, Badge, Input, ModelSelectModal } from "@/shared/components";
 import { TOOL_HOSTS } from "@/shared/constants/mitmToolHosts";
 import Image from "next/image";
@@ -30,6 +31,17 @@ export default function MitmToolCard({
   const [loading, setLoading] = useState(false);
   const [warning, setWarning] = useState(null);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const passwordPanelRef = useRef(null);
+  useDialogBehavior({
+    isOpen: showPasswordModal,
+    onClose: () => {
+      if (loading) return;
+      setShowPasswordModal(false);
+      setSudoPassword("");
+      setModalError(null);
+    },
+    panelRef: passwordPanelRef,
+  });
   const [sudoPassword, setSudoPassword] = useState("");
   const [pendingDnsAction, setPendingDnsAction] = useState(null);
   const [modalError, setModalError] = useState(null);
@@ -274,7 +286,7 @@ export default function MitmToolCard({
       {/* Password Modal */}
       {showPasswordModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="mx-4 flex w-full max-w-sm flex-col gap-4 rounded-xl border border-border bg-surface p-5 shadow-xl sm:p-6">
+          <div ref={passwordPanelRef} role="dialog" aria-modal="true" aria-label="Sudo Password Required" tabIndex={-1} className="mx-4 flex w-full max-w-sm flex-col gap-4 rounded-xl border border-border bg-surface p-5 shadow-xl sm:p-6">
             <h3 className="font-semibold text-text-main">Sudo Password Required</h3>
             <div className="flex items-start gap-3 p-3 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
               <span className="material-symbols-outlined text-yellow-500 text-[20px]">warning</span>
@@ -282,6 +294,7 @@ export default function MitmToolCard({
             </div>
             <Input
               type="password"
+              autoComplete="current-password"
               placeholder="Enter sudo password"
               value={sudoPassword}
               onChange={(e) => setSudoPassword(e.target.value)}

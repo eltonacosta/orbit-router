@@ -6,11 +6,12 @@ import Link from "next/link";
 import PropTypes from "prop-types";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import HeaderMenu from "@/shared/components/HeaderMenu";
+import { useHeaderFilterStore } from "@/store/headerFilterStore";
 import { useHeaderSearchStore } from "@/store/headerSearchStore";
 import { OAUTH_PROVIDERS, APIKEY_PROVIDERS } from "@/shared/constants/config";
 import { MEDIA_PROVIDER_KINDS, AI_PROVIDERS } from "@/shared/constants/providers";
 import { getProviderIconSrc } from "@/shared/utils/providerIcon";
-import { translate } from "@/i18n/runtime";
+import { useTranslate } from "@/i18n/runtime";
 
 const getPageInfo = (pathname) => {
   if (!pathname) return { title: "", description: "", breadcrumbs: [] };
@@ -154,6 +155,13 @@ const getPageInfo = (pathname) => {
       icon: "key",
       breadcrumbs: [],
     };
+  if (pathname === "/dashboard/settings/pricing")
+    return {
+      title: "Pricing",
+      description: "Configure pricing rates for cost tracking",
+      icon: "payments",
+      breadcrumbs: [],
+    };
   if (pathname.includes("/profile"))
     return {
       title: "Settings",
@@ -185,7 +193,8 @@ const getPageInfo = (pathname) => {
   return { title: "", description: "", breadcrumbs: [] };
 };
 
-export default function Header({ onMenuClick, showMenuButton = true }) {
+export default function Header({ onMenuClick, showMenuButton = true, menuOpen = false }) {
+  const translate = useTranslate();
   const pathname = usePathname();
   const [displayName, setDisplayName] = useState("");
   const [loginMethod, setLoginMethod] = useState("");
@@ -237,10 +246,15 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
       <div className="flex items-center gap-3 lg:hidden shrink-0">
         {showMenuButton && (
           <button
+            type="button"
             onClick={onMenuClick}
+            aria-label="Open navigation"
+            aria-haspopup="dialog"
+            aria-expanded={menuOpen}
+            aria-controls="dashboard-mobile-navigation"
             className="flex items-center justify-center text-text-main hover:text-primary transition-colors"
           >
-            <span className="material-symbols-outlined">menu</span>
+            <span aria-hidden="true" className="material-symbols-outlined">menu</span>
           </button>
         )}
       </div>
@@ -322,14 +336,37 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
             </span>
           </div>
         )}
-        <HeaderSearch />
+        <HeaderSearch compact={pathname === "/dashboard/providers"} />
+        {pathname === "/dashboard/providers" && <HeaderFilter />}
         <HeaderMenu onLogout={handleLogout} />
       </div>
     </header>
   );
 }
 
-function HeaderSearch() {
+function HeaderFilter() {
+  const visible = useHeaderFilterStore((state) => state.visible);
+  const options = useHeaderFilterStore((state) => state.options);
+  const value = useHeaderFilterStore((state) => state.value);
+  const setValue = useHeaderFilterStore((state) => state.setValue);
+
+  if (!visible) return null;
+
+  return (
+    <select
+      value={value}
+      onChange={(event) => setValue(event.target.value)}
+      aria-label="Filter providers by status"
+      className="h-9 w-[100px] rounded-xl border border-border/60 bg-bg-subtle/50 px-2 text-xs text-text-main sm:w-[140px] sm:px-3 sm:text-sm"
+    >
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>{option.label}</option>
+      ))}
+    </select>
+  );
+}
+
+function HeaderSearch({ compact }) {
   const visible = useHeaderSearchStore((s) => s.visible);
   const query = useHeaderSearchStore((s) => s.query);
   const placeholder = useHeaderSearchStore((s) => s.placeholder);
@@ -338,7 +375,7 @@ function HeaderSearch() {
   if (!visible) return null;
 
   return (
-    <div className="group relative w-[180px] sm:w-[240px] lg:w-[280px] shrink-0">
+    <div className={`group relative ${compact ? "w-[100px]" : "w-[180px]"} sm:w-[240px] lg:w-[280px] shrink-0`}>
       <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
         <span className="material-symbols-outlined text-[17px] leading-none text-text-muted/50 transition-colors group-focus-within:text-text-muted">
           search
@@ -348,6 +385,7 @@ function HeaderSearch() {
         type="text"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
+        aria-label={placeholder || "Search"}
         placeholder=""
         className="w-full h-9 pl-10 pr-9 rounded-xl border border-border/60 bg-bg-subtle/50 text-[13.5px] font-normal leading-none tracking-tight placeholder:font-normal placeholder:text-text-muted/40 shadow-[0_1px_2px_rgba(0,0,0,0.04)] focus:bg-bg focus:border-primary/30 focus:outline-none focus:ring-4 focus:ring-primary/10 focus:shadow-sm transition-all"
       />
@@ -370,4 +408,5 @@ function HeaderSearch() {
 Header.propTypes = {
   onMenuClick: PropTypes.func,
   showMenuButton: PropTypes.bool,
+  menuOpen: PropTypes.bool,
 };

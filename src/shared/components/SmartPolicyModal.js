@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Modal from "./Modal";
 import Button from "./Button";
 import Badge from "./Badge";
+import { useTranslate } from "@/i18n/runtime";
 
 const QUICK_THRESHOLDS = [60, 70, 75, 80, 85, 90];
 
@@ -15,6 +16,7 @@ export default function SmartPolicyModal({
   currentThreshold = 80,
   onSave,
 }) {
+  const translate = useTranslate();
   const [selectedPolicy, setSelectedPolicy] = useState("smart");
   const [threshold, setThreshold] = useState(80);
 
@@ -74,7 +76,7 @@ export default function SmartPolicyModal({
     {
       id: "custom",
       title: "Custom Threshold",
-      badge: `Adaptive ≥${threshold}%`,
+      badge: `${translate("Adaptive")} ≥${threshold}%`,
       badgeVariant: "default",
       icon: "tune",
       desc: "Configure your own confidence threshold required to trigger a model switch.",
@@ -85,7 +87,7 @@ export default function SmartPolicyModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`Router Policy — ${comboName || "Combo"}`}
+      title={`${translate("Router Policy")} — ${comboName || translate("Combo")}`}
       size="lg"
     >
       <div className="flex flex-col gap-4">
@@ -99,6 +101,8 @@ export default function SmartPolicyModal({
             return (
               <div
                 key={p.id}
+                role="group"
+                aria-label={p.title}
                 onClick={() => setSelectedPolicy(p.id)}
                 className={`relative flex flex-col rounded-xl border p-3 cursor-pointer transition-all ${
                   isSelected
@@ -108,7 +112,11 @@ export default function SmartPolicyModal({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span
+                    <button
+                      type="button"
+                      aria-label={p.title}
+                      aria-pressed={isSelected}
+                      onClick={() => setSelectedPolicy(p.id)}
                       className={`size-4 rounded-full border flex items-center justify-center shrink-0 transition-all ${
                         isSelected
                           ? "border-primary bg-primary text-white"
@@ -116,7 +124,7 @@ export default function SmartPolicyModal({
                       }`}
                     >
                       {isSelected && <span className="size-1.5 rounded-full bg-white" />}
-                    </span>
+                    </button>
                     <span className="size-5 rounded flex items-center justify-center shrink-0 text-text-muted">
                       <span className="material-symbols-outlined text-[15px] leading-none select-none inline-block">
                         {p.icon}
@@ -153,6 +161,7 @@ export default function SmartPolicyModal({
 
                     <input
                       type="range"
+                      aria-label="Switch confidence threshold"
                       min="50"
                       max="95"
                       step="1"

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useId, useRef } from "react";
 import { cn } from "@/shared/utils/cn";
+import { useDialogBehavior } from "./Modal";
 
 export default function Drawer({
   isOpen,
@@ -11,6 +12,8 @@ export default function Drawer({
   width = "md",
   className
 }) {
+  const panelRef = useRef(null);
+  const titleId = useId();
   const widths = {
     sm: "w-[400px]",
     md: "w-[500px]",
@@ -19,22 +22,7 @@ export default function Drawer({
     full: "w-full",
   };
 
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => { document.body.style.overflow = ""; };
-  }, [isOpen]);
-
-  useEffect(() => {
-    const handleEscape = (e) => {
-      if (e.key === "Escape" && isOpen) onClose();
-    };
-    document.addEventListener("keydown", handleEscape);
-    return () => document.removeEventListener("keydown", handleEscape);
-  }, [isOpen, onClose]);
+  useDialogBehavior({ isOpen, onClose, panelRef });
 
   if (!isOpen) return null;
 
@@ -48,10 +36,11 @@ export default function Drawer({
       />
 
       {/* Drawer panel */}
-      <div className={cn(
+      <div ref={panelRef} role="dialog" aria-modal="true" tabIndex={-1}
+        aria-labelledby={title ? titleId : undefined} aria-label={title ? undefined : "Panel"} className={cn(
         "absolute right-0 top-0 h-full bg-surface flex flex-col",
         "shadow-[var(--shadow-elev)]",
-        "slide-in-right",
+        "slide-in-right max-w-full",
         "border-l border-border-subtle",
         widths[width] || widths.md,
         className
@@ -60,12 +49,13 @@ export default function Drawer({
         <div className="flex items-center justify-between p-6 border-b border-border-subtle flex-shrink-0">
           <div className="flex items-center gap-3">
             {title && (
-              <h2 className="text-lg font-semibold text-text-main">{title}</h2>
+              <h2 id={titleId} className="text-lg font-semibold text-text-main">{title}</h2>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close panel"
             className="p-1.5 rounded-[10px] text-text-muted hover:bg-surface-2 hover:text-text-main transition-colors"
           >
             <span className="material-symbols-outlined text-[20px]">close</span>

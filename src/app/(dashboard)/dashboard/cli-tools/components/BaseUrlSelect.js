@@ -88,10 +88,15 @@ export default function BaseUrlSelect({
 
   // Sync the active config URL without replacing edits unless the config itself changes.
   useEffect(() => {
-    if (!presetsLoaded || options.length === 0) return;
+    if (!presetsLoaded) return;
     const normalizeUrl = (url) => (withV1 ? ensureV1(url) : stripSlash(url));
     const current = normalizeUrl(currentUrl);
+    const defaultOption = options.find((o) => o.value !== CUSTOM_VALUE);
     if (initializedRef.current && currentUrlRef.current === current) return;
+    if (!current && !defaultOption) {
+      setMode((prev) => prev || CUSTOM_VALUE);
+      return;
+    }
     initializedRef.current = true;
     currentUrlRef.current = current;
     const matched = current
@@ -108,10 +113,8 @@ export default function BaseUrlSelect({
       setMode(CUSTOM_VALUE);
       onChange(current);
     } else {
-      const target = options.find((o) => o.value !== CUSTOM_VALUE);
-      if (!target) return;
-      setMode(target.value);
-      onChange(target.url);
+      setMode(defaultOption.value);
+      onChange(defaultOption.url);
     }
   }, [presetsLoaded, options, onChange, currentUrl, withV1]);
 
@@ -130,6 +133,7 @@ export default function BaseUrlSelect({
     setMode(next);
     if (next === CUSTOM_VALUE) {
       setCustomInput("");
+      customInputRef.current = "";
       onChange("");
       return;
     }
@@ -148,6 +152,7 @@ export default function BaseUrlSelect({
     if (!mode.startsWith("saved:")) return;
     deletePreset(mode.slice(6));
     setCustomInput("");
+    customInputRef.current = "";
     const fallback = options.find((o) => o.value !== CUSTOM_VALUE && o.value !== mode);
     if (fallback) {
       setMode(fallback.value);
@@ -166,6 +171,7 @@ export default function BaseUrlSelect({
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2">
         <select
+          aria-label="Endpoint"
           value={mode}
           onChange={handleSelect}
           className="flex-1 min-w-0 px-2 py-2 bg-surface rounded text-xs border border-border focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5"
@@ -183,7 +189,10 @@ export default function BaseUrlSelect({
       </div>
       {isCustom && (
         <input
-          type="text"
+          type="url"
+          aria-label="Custom endpoint"
+          autoComplete="off"
+          spellCheck={false}
           value={customInput}
           onChange={handleCustomInput}
           placeholder={withV1 ? "https://example.com/v1" : "https://example.com"}

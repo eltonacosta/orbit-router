@@ -36,6 +36,7 @@ vi.mock("@/lib/oauth/providers", () => ({
 const originalDataDir = process.env.DATA_DIR;
 let tempDir;
 let db;
+let adapter;
 let POST;
 
 beforeAll(async () => {
@@ -44,10 +45,12 @@ beforeAll(async () => {
   vi.resetModules();
   db = await import("@/lib/db/index.js");
   await db.initDb();
+  adapter = (await import("@/lib/db/driver.js")).getAdapterSync();
   ({ POST } = await import("../../src/app/api/oauth/[provider]/[action]/route.js"));
 });
 
 afterAll(() => {
+  adapter?.close();
   if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true });
   if (originalDataDir === undefined) delete process.env.DATA_DIR;
   else process.env.DATA_DIR = originalDataDir;
@@ -117,6 +120,38 @@ describe("OAuth reconnect keeps the existing connection", () => {
     const after = await db.getProviderConnectionById(old.id);
     expect(after).toMatchObject({ name: "my-copilot", priority: 2, accessToken: "gh-new-access" });
     expect(await db.getProviderConnections({ provider: "github" })).toHaveLength(1);
+  });
+
+  it("completes a pasted ChatGPT Preview callback without a loopback listener", async () => {
+    const saved = await seedExpired("chatgpt", "subscription", 4);
+    const other = await seedExpired("chatgpt", "different subscription", 5);
+    const state = "chatgpt-reconnect-state";
+    const redirectUri = "http://127.0.0.1:1456/auth/callback";
+    const registration = await post("chatgpt", "register-session", {
+      state,
+      redirectUri,
+      codeVerifier: "real-verifier",
+      nonce: "real-nonce",
+      reconnectConnectionId: saved.id,
+    });
+    expect(registration.body).toEqual({ success: true });
+
+    const { exchangeTokens } = await import("@/lib/oauth/providers");
+    const response = await post("chatgpt", "exchange", {
+      code: "pasted-code",
+      state,
+      redirectUri: "https://wrong.example/callback",
+      codeVerifier: "wrong-verifier",
+      meta: { clientId: "oaiapp_test", nonce: "wrong-nonce" },
+      reconnectConnectionId: other.id,
+    });
+    expect(response.status).toBe(200);
+    expect(response.body.connection.id).toBe(saved.id);
+    expect(exchangeTokens).toHaveBeenLastCalledWith(
+      "chatgpt", "pasted-code", redirectUri, "real-verifier", state,
+      { clientId: "oaiapp_test", nonce: "real-nonce" },
+    );
+    expect((await db.getProviderConnectionById(other.id)).accessToken).toBe("old-access");
   });
 
   it("rejects a reconnect id that belongs to another provider", async () => {

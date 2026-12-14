@@ -876,6 +876,7 @@ export default function ProfilePage() {
                   key={option.value}
                   type="button"
                   onClick={() => setTheme(option.value)}
+                  aria-pressed={theme === option.value}
                   className={cn(
                     "flex min-w-0 items-center justify-center gap-1 rounded-md px-2 py-2 font-medium transition-all",
                     theme === option.value
@@ -1200,6 +1201,7 @@ export default function ProfilePage() {
                   <button
                     type="button"
                     onClick={() => setSsoTypeTab("saml")}
+                    aria-pressed={ssoTypeTab === "saml"}
                     className={cn(
                       "flex-1 py-1.5 px-3 rounded-md font-medium text-xs sm:text-sm transition-all text-center",
                       ssoTypeTab === "saml"
@@ -1212,6 +1214,7 @@ export default function ProfilePage() {
                   <button
                     type="button"
                     onClick={() => setSsoTypeTab("oidc")}
+                    aria-pressed={ssoTypeTab === "oidc"}
                     className={cn(
                       "flex-1 py-1.5 px-3 rounded-md font-medium text-xs sm:text-sm transition-all text-center",
                       ssoTypeTab === "oidc"

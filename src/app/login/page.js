@@ -189,7 +189,7 @@ export default function LoginPage() {
   // Show loading state while checking password
   if (hasPassword === null) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-bg p-4">
+      <div className="min-h-dvh flex items-center justify-center bg-bg p-4" role="status">
         <div className="text-center">
           <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
           <p className="text-text-muted mt-4">Loading...</p>
@@ -199,7 +199,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-bg p-4 relative overflow-hidden">
+    <div className="min-h-dvh flex items-center justify-center bg-bg p-4 relative overflow-hidden">
       {/* Faint grid background */}
       <div className="landing-grid absolute inset-0 pointer-events-none" aria-hidden="true" />
       <div className="relative z-10 w-full max-w-md">
@@ -229,16 +229,20 @@ export default function LoginPage() {
                 Set a new password before accessing the dashboard remotely.
               </p>
               <div className="flex flex-col gap-2">
-                <label className="text-sm font-medium">New password</label>
+                <label htmlFor="new-password" className="text-sm font-medium">New password</label>
                 <Input
                   type="password"
+                  id="new-password"
+                  autoComplete="new-password"
+                  aria-describedby={error ? "new-password-error" : undefined}
+                  aria-invalid={!!error}
                   placeholder="Enter new password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   required
                   autoFocus
                 />
-                {error && <p className="text-xs text-red-500">{error}</p>}
+                {error && <p id="new-password-error" role="alert" className="text-xs text-red-500">{error}</p>}
               </div>
               <Button type="submit" variant="primary" className="w-full" loading={loading} disabled={!newPassword}>
                 Set password
@@ -277,6 +281,10 @@ export default function LoginPage() {
                 <div className="flex flex-col gap-2">
                   <Input
                     type="password"
+                    autoComplete="current-password"
+                    aria-label="Password"
+                    aria-describedby={error ? "password-login-error" : undefined}
+                    aria-invalid={!!error}
                     icon="lock"
                     inputClassName="pl-12"
                     placeholder="Enter password"
@@ -285,9 +293,9 @@ export default function LoginPage() {
                     required
                     autoFocus={!oidcAvailable}
                   />
-                  {error && <p className="text-xs text-red-500">{error}</p>}
+                  {error && <p id="password-login-error" role="alert" className="text-xs text-red-500">{error}</p>}
                   {retryAfter > 0 && (
-                    <p className="text-xs text-amber-600 dark:text-amber-400">
+                    <p role="status" className="text-xs text-amber-600 dark:text-amber-400">
                       Locked. Retry in <span className="font-mono">{retryAfter}s</span>.
                     </p>
                   )}
@@ -316,7 +324,7 @@ export default function LoginPage() {
                 )}
               </form>
             ) : (
-              error && <p className="text-xs text-red-500">{error}</p>
+              error && <p role="alert" className="text-xs text-red-500">{error}</p>
             )}
 
             {passkeyAvailable && (

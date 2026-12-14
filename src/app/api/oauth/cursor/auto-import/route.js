@@ -4,10 +4,13 @@ import { homedir } from "os";
 import { join } from "path";
 import { execFile } from "child_process";
 import { promisify } from "util";
+import { decodeStoredDpopKey, isEncryptedCursorSecret, unwrapCursorStoredSession } from "open-sse/utils/cursorSession.js";
 
 const execFileAsync = promisify(execFile);
 
 const ACCESS_TOKEN_KEYS = ["cursorAuth/accessToken", "cursorAuth/token"];
+const REFRESH_TOKEN_KEY = "cursorAuth/refreshToken";
+const DPOP_KEY = "cursorAuth/dpopKey";
 const MACHINE_ID_KEYS = [
   "storage.serviceMachineId",
   "storage.machineId",
@@ -76,41 +79,30 @@ const normalize = (value) => {
  * Extract tokens via better-sqlite3 (bundled dependency).
  * This is the preferred strategy — no external CLI required.
  */
-function extractTokensViaBetterSqlite(dbPath) {
-  // Dynamic require so the route stays importable even if native bindings fail
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const Database = require("better-sqlite3");
+async function extractTokensViaBetterSqlite(dbPath) {
+  // Load lazily so the optional native bindings can fail without disabling the route.
+  const { default: Database } = await import("better-sqlite3");
   const db = new Database(dbPath, { readonly: true, fileMustExist: true });
 
-  const query = (key) => {
-    const row = db.prepare("SELECT value FROM itemTable WHERE key=? LIMIT 1").get(key);
-    return row?.value || null;
-  };
-
-  const normalize = (value) => {
-    if (typeof value !== "string") return value;
-    try {
-      const parsed = JSON.parse(value);
-      return typeof parsed === "string" ? parsed : value;
-    } catch {
-      return value;
-    }
-  };
-
-  let accessToken = null;
-  for (const key of ACCESS_TOKEN_KEYS) {
-    const raw = query(key);
-    if (raw) { accessToken = normalize(raw); break; }
+  try {
+    const statement = db.prepare("SELECT value FROM itemTable WHERE key=? LIMIT 1");
+    const query = (key) => statement.get(key)?.value || null;
+    const readFirst = (keys) => {
+      for (const key of keys) {
+        const value = normalize(query(key));
+        if (value) return value;
+      }
+      return null;
+    };
+    return {
+      accessToken: readFirst(ACCESS_TOKEN_KEYS),
+      refreshToken: normalize(query(REFRESH_TOKEN_KEY)),
+      dpopKey: query(DPOP_KEY),
+      machineId: readFirst(MACHINE_ID_KEYS),
+    };
+  } finally {
+    db.close();
   }
-
-  let machineId = null;
-  for (const key of MACHINE_ID_KEYS) {
-    const raw = query(key);
-    if (raw) { machineId = normalize(raw); break; }
-  }
-
-  db.close();
-  return { accessToken, machineId };
 }
 
 /**
@@ -118,16 +110,6 @@ function extractTokensViaBetterSqlite(dbPath) {
  * Fallback when better-sqlite3 native bindings are unavailable.
  */
 async function extractTokensViaCLI(dbPath) {
-  const normalize = (raw) => {
-    const value = raw.trim();
-    try {
-      const parsed = JSON.parse(value);
-      return typeof parsed === "string" ? parsed : value;
-    } catch {
-      return value;
-    }
-  };
-
   const query = async (sql) => {
     const { stdout } = await execFileAsync("sqlite3", [dbPath, sql], {
       timeout: 10000,
@@ -166,7 +148,48 @@ async function extractTokensViaCLI(dbPath) {
     }
   }
 
-  return { accessToken, machineId };
+  let refreshToken = null;
+  let dpopKey = null;
+  try { refreshToken = normalize(await query(`SELECT value FROM itemTable WHERE key='${REFRESH_TOKEN_KEY}' LIMIT 1`)); } catch { /* optional */ }
+  try { dpopKey = await query(`SELECT value FROM itemTable WHERE key='${DPOP_KEY}' LIMIT 1`); } catch { /* optional */ }
+
+  return { accessToken, refreshToken, dpopKey, machineId };
+}
+
+async function readCursorSafeStoragePassword() {
+  const { stdout } = await execFileAsync("security", [
+    "find-generic-password",
+    "-s", "Cursor Safe Storage",
+    "-a", "Cursor",
+    "-w",
+  ], { timeout: 20000 });
+  const password = stdout.trim();
+  if (!password) throw new Error("Cursor Safe Storage keychain item is empty");
+  return password;
+}
+
+function cursorImportPayload(tokens) {
+  return {
+    found: true,
+    accessToken: tokens.accessToken,
+    machineId: tokens.machineId,
+    ...(tokens.refreshToken ? { refreshToken: tokens.refreshToken } : {}),
+    ...(tokens.dpopJwk ? { dpopJwk: tokens.dpopJwk } : {}),
+  };
+}
+
+async function revealCursorSession(tokens) {
+  const encrypted = isEncryptedCursorSecret(tokens.accessToken) || isEncryptedCursorSecret(tokens.refreshToken);
+  if (!encrypted) {
+    let dpopJwk = null;
+    try { dpopJwk = decodeStoredDpopKey(tokens.dpopKey); } catch { dpopJwk = null; }
+    return { ...tokens, dpopJwk };
+  }
+  if (process.platform !== "darwin") {
+    throw new Error("This Cursor login is encrypted at rest. Decrypt it on the Mac that holds the Cursor Safe Storage keychain item.");
+  }
+  const password = await readCursorSafeStoragePassword();
+  return unwrapCursorStoredSession(tokens, password);
 }
 
 /**
@@ -177,6 +200,9 @@ async function extractTokensViaCLI(dbPath) {
 export async function GET() {
   try {
     const platform = process.platform;
+    if (!["darwin", "win32", "linux"].includes(platform)) {
+      return NextResponse.json({ found: false, error: "Unsupported platform" }, { status: 400 });
+    }
     const candidates = getCandidatePaths(platform);
 
     let dbPath = null;
@@ -219,31 +245,24 @@ export async function GET() {
     }
 
     // Strategy 1: better-sqlite3 (bundled — no external tools required)
+    // Strategy 2: sqlite3 CLI. A decrypt or keychain failure is returned as-is;
+    // it is not a missing database driver.
+    let extracted = null;
     try {
-      const tokens = extractTokensViaBetterSqlite(dbPath);
-      if (tokens.accessToken && tokens.machineId) {
-        return NextResponse.json({
-          found: true,
-          accessToken: tokens.accessToken,
-          machineId: tokens.machineId,
-        });
-      }
+      extracted = await extractTokensViaBetterSqlite(dbPath);
     } catch {
-      // Native bindings unavailable — try CLI fallback
+      extracted = null;
     }
-
-    // Strategy 2: sqlite3 CLI
-    try {
-      const tokens = await extractTokensViaCLI(dbPath);
-      if (tokens.accessToken && tokens.machineId) {
-        return NextResponse.json({
-          found: true,
-          accessToken: tokens.accessToken,
-          machineId: tokens.machineId,
-        });
+    if (!extracted?.accessToken || !extracted?.machineId) {
+      try {
+        extracted = await extractTokensViaCLI(dbPath);
+      } catch {
+        extracted = null;
       }
-    } catch {
-      // sqlite3 CLI not available either
+    }
+    if (extracted?.accessToken && extracted?.machineId) {
+      const tokens = await revealCursorSession(extracted);
+      return NextResponse.json(cursorImportPayload(tokens));
     }
 
     // Strategy 3: ask user to paste manually

@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { Button, Badge, Input, Modal, Select, EndpointUrlsInput } from "@/shared/components";
 import { AI_PROVIDERS } from "@/shared/constants/providers";
-import { planBulkAdd } from "@/shared/utils/bulkAdd";
+import { nextConnectionName, planBulkAdd } from "@/shared/utils/bulkAdd";
 import { parseModalBaseUrls } from "open-sse/services/modalModels.js";
 import AzureDeploymentPoolFields from "@/shared/components/AzureDeploymentPoolFields";
 import { parseAzureDeploymentNames } from "open-sse/providers/azureDeployment.js";
@@ -66,6 +66,20 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
   const [saving, setSaving] = useState(false);
   const [cliDetecting, setCliDetecting] = useState(false);
   const [cliDetectError, setCliDetectError] = useState(null);
+  const nameEditedRef = useRef(false);
+  const suggestedName = nextConnectionName(providerName || provider, existingNames);
+
+  useEffect(() => {
+    if (!isOpen) {
+      nameEditedRef.current = false;
+      return;
+    }
+    if (!nameEditedRef.current) {
+      // Recompute the suggestion when connections load, without clobbering an edit.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setFormData((prev) => ({ ...prev, name: suggestedName }));
+    }
+  }, [isOpen, suggestedName]);
 
   const handleCommandCodeAutoImport = async () => {
     setCliDetecting(true);
@@ -76,7 +90,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
       if (data.found && data.apiKey) {
         setFormData((prev) => ({
           ...prev,
-          name: prev.name || data.userName || data.keyName || "CommandCode CLI",
+          name: nameEditedRef.current ? prev.name : data.userName || data.keyName || prev.name || "CommandCode CLI",
           apiKey: data.apiKey,
         }));
       } else {
@@ -311,7 +325,10 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
         <Input
           label="Name"
           value={formData.name}
-          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+          onChange={(e) => {
+            nameEditedRef.current = true;
+            setFormData({ ...formData, name: e.target.value });
+          }}
           placeholder={isOllamaLocal ? "Ollama Local" : "Production Key"}
         />
         {isOllamaLocal && (
