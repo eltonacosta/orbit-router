@@ -160,6 +160,9 @@ import p157 from "./opendesign-go.js";
 import p158 from "./deeprelay.js";
 import p159 from "./qwencloud.js";
 import p160 from "./vultr-free.js";
+import p161 from "./desearch.js";
+import p162 from "./google-ai-plan.js";
+import p163 from "./chatgpt.js";
 export default [
   p0,
   p1,
@@ -320,4 +323,7 @@ export default [
   p158,
   p159,
   p160,
+  p161,
+  p162,
+  p163,
 ];

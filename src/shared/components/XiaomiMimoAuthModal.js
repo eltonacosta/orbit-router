@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import { Modal, Button } from "@/shared/components";
+import { useDialogBehavior } from "./Modal";
 import { translate } from "@/i18n/runtime";
 
 /**
@@ -33,6 +34,8 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
 
   // Server-side session login
   const [showClusterModal, setShowClusterModal] = useState(false);
+  const clusterPanelRef = useRef(null);
+  useDialogBehavior({ isOpen: isOpen && showClusterModal, onClose: () => setShowClusterModal(false), panelRef: clusterPanelRef });
   const [sessBusy, setSessBusy] = useState(false);
   const [sessPolling, setSessPolling] = useState(false);
   const [sessError, setSessError] = useState(null);
@@ -345,7 +348,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
         {/* Cluster selection sub-modal */}
         {showClusterModal && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-            <div className="relative w-full max-w-sm bg-surface border border-border-subtle rounded-[14px] shadow-2xl p-5 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150">
+            <div ref={clusterPanelRef} role="dialog" aria-modal="true" aria-label="Select account cluster" tabIndex={-1} className="relative w-full max-w-sm bg-surface border border-border-subtle rounded-[14px] shadow-2xl p-5 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-primary text-lg">public</span>
@@ -354,6 +357,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
                 <button
                   type="button"
                   onClick={() => setShowClusterModal(false)}
+                  aria-label="Close cluster selection"
                   className="text-text-muted hover:text-text-primary p-1 rounded-md transition-colors cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-lg">close</span>

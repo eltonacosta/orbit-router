@@ -188,7 +188,15 @@ export default function ProviderDetailPage() {
     providerId === "xai" ? "Grok Build OAuth"
     : providerId === "grok-cli" ? "Grok CLI Device Login"
     : providerId === "kimi" ? "Kimi Coding OAuth"
+    : (providerId === "opencode-go" || providerId === "opencode-zen") ? "OpenCode Console Sign-in"
+    : providerId === "opendesign-go" ? "OpenDesign Sign-in"
+    : providerId === "google-ai-plan" ? "Google AI Plan Sign-in"
+    : providerId === "chatgpt" ? "ChatGPT Plan Sign-in (Preview)"
     : "OAuth";
+  const addConnectionLabel = isCompatible ? "Add API Key"
+    : providerId === "iflow" || providerId === "opendesign-go" || providerId === "google-ai-plan" || providerId === "chatgpt"
+      ? oauthConnectionLabel
+      : "Add Connection";
   const apiKeyConnectionLabel =
     providerId === "xai" ? "xAI API Key"
     : providerId === "kimi" ? "Kimi API Key"
@@ -1088,7 +1096,7 @@ export default function ProviderDetailPage() {
       {connections
         .map((conn, index) => (
           <div key={conn.id} className="flex min-w-0 items-stretch">
-            <div className="flex shrink-0 items-center pl-1 sm:pl-2">
+            <div className="flex shrink-0 items-start pl-1 pt-3 sm:items-center sm:pl-2 sm:pt-0">
               <input
                 type="checkbox"
                 checked={isSelected(conn.id)}
@@ -1702,7 +1710,7 @@ export default function ProviderDetailPage() {
                       icon="add"
                       onClick={triggerAddConnection}
                     >
-                      {isCompatible ? "Add API Key" : (providerId === "iflow" ? "OAuth" : "Add Connection")}
+                      {addConnectionLabel}
                     </Button>
                   </>
                 )}

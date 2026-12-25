@@ -11,6 +11,7 @@ import { Modal, Button, Input } from "@/shared/components";
 export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
   const [accessToken, setAccessToken] = useState("");
   const [machineId, setMachineId] = useState("");
+  const [detectedSession, setDetectedSession] = useState(null);
   const [error, setError] = useState(null);
   const [importing, setImporting] = useState(false);
   const [autoDetecting, setAutoDetecting] = useState(false);
@@ -22,6 +23,7 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
     setError(null);
     setAutoDetected(false);
     setWindowsManual(false);
+    setDetectedSession(null);
 
     try {
       const res = await fetch("/api/oauth/cursor/auto-import");
@@ -30,6 +32,7 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
       if (data.found) {
         setAccessToken(data.accessToken);
         setMachineId(data.machineId);
+        setDetectedSession(data);
         setAutoDetected(true);
       } else if (data.windowsManual) {
         setWindowsManual(true);
@@ -64,12 +67,17 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
     setError(null);
 
     try {
+      // An edited token or machine ID may belong to a different IDE session.
+      const session = detectedSession?.accessToken === accessToken.trim() &&
+        detectedSession.machineId === machineId.trim() ? detectedSession : null;
       const res = await fetch("/api/oauth/cursor/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           accessToken: accessToken.trim(),
           machineId: machineId.trim(),
+          ...(session?.refreshToken ? { refreshToken: session.refreshToken } : {}),
+          ...(session?.dpopJwk ? { dpopJwk: session.dpopJwk } : {}),
         }),
       });
 

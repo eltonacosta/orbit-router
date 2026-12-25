@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { DEFAULT_LOCALE } from "./config";
 import { getPreferredLocale } from "./preference";
 import { APP_CONFIG } from "@/shared/constants/config";
@@ -7,6 +8,14 @@ import { APP_CONFIG } from "@/shared/constants/config";
 let translationMap = {};
 let currentLocale = DEFAULT_LOCALE;
 let reloadCallbacks = [];
+let translationVersion = 0;
+let loadVersion = 0;
+let observedBody;
+let observer;
+
+export const TRANSLATABLE_ATTRIBUTES = ["placeholder", "title", "aria-label", "alt"];
+const ATTRIBUTE_SELECTOR = TRANSLATABLE_ATTRIBUTES.map((name) => `[${name}]`).join(",");
+const attributeState = new WeakMap();
 
 function applyBrandName(text) {
   return text.replaceAll("9Router", APP_CONFIG.name);
@@ -15,26 +24,45 @@ function applyBrandName(text) {
 // Load translation map
 async function loadTranslations(locale) {
   if (locale === "en") {
-    translationMap = {};
-    return;
+    return {};
   }
   
   try {
     const response = await fetch(`/i18n/literals/${locale}.json`);
-    translationMap = await response.json();
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
   } catch (err) {
     console.error("Failed to load translations:", err);
-    translationMap = {};
+    return {};
   }
 }
 
 // Translate text - exported for use in components
 export function translate(text) {
   if (!text || typeof text !== "string") return text;
-  const trimmed = text.trim();
-  if (!trimmed) return text;
-  const translated = currentLocale === "en" ? text : translationMap[trimmed] || text;
-  return applyBrandName(translated);
+  const core = text.trim();
+  if (!core) return text;
+  const hit = Object.hasOwn(translationMap, core) ? translationMap[core] : null;
+  if (!hit) return applyBrandName(text);
+  const start = text.indexOf(core);
+  return applyBrandName(text.slice(0, start) + hit + text.slice(start + core.length));
+}
+
+function processAttribute(element, name) {
+  const current = element.getAttribute?.(name);
+  const state = attributeState.get(element) || new Map();
+  if (current == null || !current.trim()) {
+    state.delete(name);
+    return;
+  }
+  if (element.closest?.("[data-i18n-skip]")) return;
+
+  const last = state.get(name);
+  const source = last && current === last.translated ? last.source : current;
+  const translated = translate(source);
+  state.set(name, { source, translated });
+  attributeState.set(element, state);
+  if (translated !== current) element.setAttribute(name, translated);
 }
 
 // Get current locale - exported for use in components
@@ -48,6 +76,16 @@ export function onLocaleChange(callback) {
   return () => {
     reloadCallbacks = reloadCallbacks.filter(cb => cb !== callback);
   };
+}
+
+const getTranslationVersion = () => translationVersion;
+const getServerTranslationVersion = () => 0;
+
+// Components with dynamic messages subscribe explicitly; the DOM observer
+// still handles ordinary text and attributes without rerendering the app.
+export function useTranslate() {
+  useSyncExternalStore(onLocaleChange, getTranslationVersion, getServerTranslationVersion);
+  return translate;
 }
 
 // Process text node
@@ -68,6 +106,7 @@ function processTextNode(node) {
     element = element.parentElement;
   }
 
+  if (parent.classList?.contains("material-symbols-outlined")) return;
   const tagName = parent.tagName?.toLowerCase();
 
   // Skip elements that don't allow text nodes
@@ -121,53 +160,56 @@ function processElement(element) {
   
   // Process collected nodes
   nodesToProcess.forEach(processTextNode);
+  const processAttributes = (target) => {
+    TRANSLATABLE_ATTRIBUTES.forEach((name) => processAttribute(target, name));
+  };
+  processAttributes(element);
+  element.querySelectorAll?.(ATTRIBUTE_SELECTOR).forEach(processAttributes);
 }
 
-// Initialize runtime i18n
+// Initialize once per document; route updates and locale changes reuse the observer.
 export async function initRuntimeI18n() {
   if (typeof window === "undefined") return;
-  
-  currentLocale = getPreferredLocale();
-  await loadTranslations(currentLocale);
-  
-  // Process existing DOM
-  processElement(document.body);
-  
-  // Watch for new nodes AND in-place text rewrites. React reuses text nodes on
-  // re-render (only nodeValue changes → a characterData mutation with no
-  // childList event), so observing childList alone leaves later-updated labels
-  // untranslated.
-  const observer = new MutationObserver((mutations) => {
+  if (observedBody === document.body) return;
+  observer?.disconnect?.();
+  observedBody = document.body;
+  observer = new MutationObserver((mutations) => {
     mutations.forEach((mutation) => {
       if (mutation.type === "characterData") {
         processTextNode(mutation.target);
-        return;
+      } else if (mutation.type === "attributes") {
+        processAttribute(mutation.target, mutation.attributeName);
+      } else {
+        mutation.addedNodes.forEach((node) => {
+          if (node.nodeType === Node.ELEMENT_NODE) processElement(node);
+          else if (node.nodeType === Node.TEXT_NODE) processTextNode(node);
+        });
       }
-      mutation.addedNodes.forEach((node) => {
-        if (node.nodeType === Node.ELEMENT_NODE) {
-          processElement(node);
-        } else if (node.nodeType === Node.TEXT_NODE) {
-          processTextNode(node);
-        }
-      });
     });
   });
-  
-  observer.observe(document.body, {
+  observer.observe(observedBody, {
     childList: true,
     subtree: true,
     characterData: true,
+    attributes: true,
+    attributeFilter: TRANSLATABLE_ATTRIBUTES,
   });
+  await reloadTranslations();
 }
 
-// Reload translations when locale changes
 export async function reloadTranslations() {
-  currentLocale = getPreferredLocale();
-  await loadTranslations(currentLocale);
-  
-  // Notify all registered callbacks
-  reloadCallbacks.forEach(callback => callback());
-  
-  // Re-process entire DOM (will use stored original text)
+  if (typeof window === "undefined") return;
+  const locale = getPreferredLocale();
+  const request = ++loadVersion;
+  const map = locale === currentLocale && translationVersion ? null : await loadTranslations(locale);
+  if (request !== loadVersion) return;
+
+  if (map) {
+    currentLocale = locale;
+    translationMap = map;
+    translationVersion++;
+  }
+  document.documentElement.lang = currentLocale;
   processElement(document.body);
+  if (map) reloadCallbacks.forEach((callback) => callback());
 }

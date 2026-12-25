@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import PropTypes from "prop-types";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -43,6 +43,7 @@ const systemItems = [
 
 export default function Sidebar({ onClose }) {
   const pathname = usePathname();
+  const mediaNavId = useId();
   const [mediaOpen, setMediaOpen] = useState(false);
   const [orbitApiOpen, setOrbitApiOpen] = useState(false);
   const [enableTranslator, setEnableTranslator] = useState(false);
@@ -85,11 +86,12 @@ const isActive = (href) => {
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 px-4 py-2 space-y-0.5 overflow-y-auto custom-scrollbar">
+        <nav aria-label="Main navigation" className="flex-1 px-4 py-2 space-y-0.5 overflow-y-auto custom-scrollbar">
           {homeItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
+              aria-current={pathname === item.href ? "page" : undefined}
               onClick={onClose}
               className={cn(
                 "flex items-center gap-3 px-3 py-1 rounded-lg transition-all group",
@@ -119,6 +121,7 @@ const isActive = (href) => {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={pathname === item.href ? "page" : undefined}
                 onClick={onClose}
                 className={cn(
                   "flex items-center gap-3 px-3 py-1 rounded-lg transition-all group",
@@ -148,6 +151,9 @@ const isActive = (href) => {
 
             {/* Media Providers accordion */}
             <button
+              type="button"
+              aria-expanded={mediaOpen}
+              aria-controls={mediaOpen ? mediaNavId : undefined}
               onClick={() => setMediaOpen((v) => !v)}
               className={cn(
                 "w-full flex items-center gap-3 px-3 py-1 rounded-lg transition-all group",
@@ -163,11 +169,12 @@ const isActive = (href) => {
               </span>
             </button>
             {mediaOpen && (
-              <div className="pl-4">
+              <div id={mediaNavId} className="pl-4">
                 {MEDIA_PROVIDER_KINDS.filter((k) => VISIBLE_MEDIA_KINDS.includes(k.id)).map((kind) => (
                   <Link
                     key={kind.id}
                     href={`/dashboard/media-providers/${kind.id}`}
+                    aria-current={pathname === `/dashboard/media-providers/${kind.id}` ? "page" : undefined}
                     onClick={onClose}
                     className={cn(
                       "flex items-center gap-3 px-4 py-1 rounded-lg transition-all group",
@@ -183,6 +190,7 @@ const isActive = (href) => {
                 <Link
                   key={COMBINED_WEB_ITEM.id}
                   href={COMBINED_WEB_ITEM.href}
+                  aria-current={pathname === COMBINED_WEB_ITEM.href ? "page" : undefined}
                   onClick={onClose}
                   className={cn(
                     "flex items-center gap-3 px-4 py-1 rounded-lg transition-all group",
@@ -201,6 +209,7 @@ const isActive = (href) => {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={pathname === item.href ? "page" : undefined}
                 onClick={onClose}
                 className={cn(
                   "flex items-center gap-3 px-3 py-1 rounded-lg transition-all group",
@@ -270,6 +279,7 @@ const isActive = (href) => {
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={pathname === item.href ? "page" : undefined}
                   onClick={onClose}
                   className={cn(
                     "flex items-center gap-3 px-3 py-1 rounded-lg transition-all group",
@@ -294,6 +304,7 @@ const isActive = (href) => {
 {/* Settings */}
             <Link
               href="/dashboard/profile"
+              aria-current={pathname === "/dashboard/profile" ? "page" : undefined}
               onClick={onClose}
               className={cn(
                 "flex items-center gap-3 px-3 py-1 rounded-lg transition-all group",

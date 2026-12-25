@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
+import { useDialogBehavior } from "./Modal";
 import PropTypes from "prop-types";
 import { GITHUB_CONFIG } from "@/shared/constants/config";
 
@@ -25,15 +26,7 @@ export default function DonateModal({ isOpen, onClose }) {
       .finally(() => setLoading(false));
   }, [isOpen, data]);
 
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (modalRef.current && !modalRef.current.contains(e.target)) onClose();
-    };
-    if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-      return () => document.removeEventListener("mousedown", handleClickOutside);
-    }
-  }, [isOpen, onClose]);
+  useDialogBehavior({ isOpen, onClose: onClose, panelRef: modalRef });
 
   if (!isOpen || typeof document === "undefined") return null;
 
@@ -42,6 +35,7 @@ export default function DonateModal({ isOpen, onClose }) {
       <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={onClose} />
       <div
         ref={modalRef}
+        role="dialog" aria-modal="true" aria-label="Support Orbit Router" tabIndex={-1}
         className="relative w-full bg-surface border border-black/10 dark:border-white/10 rounded-xl shadow-2xl animate-in fade-in zoom-in-95 duration-200 max-w-3xl flex flex-col max-h-[85vh]"
       >
         <div className="flex items-center justify-between p-3 border-b border-black/5 dark:border-white/5">
@@ -50,6 +44,7 @@ export default function DonateModal({ isOpen, onClose }) {
             {data?.title || "Support 9Router"}
           </h2>
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg text-text-muted hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
             aria-label="Close"

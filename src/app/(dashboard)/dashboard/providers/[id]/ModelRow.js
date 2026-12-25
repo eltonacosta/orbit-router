@@ -35,6 +35,8 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
           {onTest && (
             <div className="relative shrink-0 group/btn">
               <button
+                type="button"
+                aria-label={`Test ${displayModel}`}
                 onClick={onTest}
                 disabled={isTesting}
                 className={`rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary ${isTesting ? "opacity-100" : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100"}`}
@@ -50,6 +52,8 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
           )}
           <div className="relative shrink-0 group/btn">
             <button
+              type="button"
+              aria-label={`Copy ${displayModel}`}
               onClick={() => onCopy(displayModel, `model-${model.id}`)}
               className="rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary"
             >
@@ -63,6 +67,8 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
           </div>
           {isCustom ? (
             <button
+              type="button"
+              aria-label={`Remove ${displayModel}`}
               onClick={onDeleteAlias}
               className="rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
               title="Remove custom model"
@@ -71,6 +77,8 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
             </button>
           ) : onDisable ? (
             <button
+              type="button"
+              aria-label={`Disable ${displayModel}`}
               onClick={onDisable}
               className="rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
               title="Disable this model"

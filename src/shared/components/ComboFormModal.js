@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslate } from "@/i18n/runtime";
+
 import { useState, useEffect } from "react";
 import Modal from "./Modal";
 import Input from "./Input";
@@ -55,6 +57,7 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
   const initialName = combo?.name
     ? (forcePrefix && combo.name.startsWith(forcePrefix) ? combo.name.slice(forcePrefix.length) : combo.name)
     : "";
+  const translate = useTranslate();
   const [name, setName] = useState(initialName);
   const [models, setModels] = useState(combo?.models || []);
   const [showModelSelect, setShowModelSelect] = useState(false);
@@ -127,7 +130,7 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
               <Input label="Combo Name" value={name} onChange={handleNameChange} placeholder="my-combo" error={nameError} />
             )}
             <p className="text-[10px] text-text-muted mt-0.5">
-              {forcePrefix ? `Auto-prefixed with "${forcePrefix}". ` : ""}Only letters, numbers, -, _ and . allowed
+              {forcePrefix ? `${translate("Auto-prefixed with")} "${forcePrefix}". ` : ""}{translate("Only letters, numbers, -, _ and . allowed")}
             </p>
           </div>
 

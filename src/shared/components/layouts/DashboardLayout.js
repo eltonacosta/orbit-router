@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { useNotificationStore } from "@/store/notificationStore";
 import Sidebar from "../Sidebar";
 import Header from "../Header";
+import { InputClearContext } from "../Input";
+import { useDialogBehavior } from "../Modal";
 
 function getToastStyle(type) {
   if (type === "success") {
@@ -34,6 +36,17 @@ function getToastStyle(type) {
 export default function DashboardLayout({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
+  const mobileSidebarRef = useRef(null);
+  useDialogBehavior({ isOpen: sidebarOpen, onClose: () => setSidebarOpen(false), panelRef: mobileSidebarRef });
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => { if (desktop.matches) setSidebarOpen(false); };
+    closeOnDesktop();
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, [sidebarOpen]);
   const notifications = useNotificationStore((state) => state.notifications);
   const removeNotification = useNotificationStore((state) => state.removeNotification);
 
@@ -56,7 +69,7 @@ export default function DashboardLayout({ children }) {
   }, []);
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-bg">
+    <div className="flex h-dvh w-full overflow-hidden bg-bg">
       <div className="fixed top-4 right-4 z-[80] flex w-[min(92vw,380px)] flex-col gap-2">
         {notifications.map((n) => {
           const style = getToastStyle(n.type);
@@ -90,6 +103,7 @@ export default function DashboardLayout({ children }) {
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/20 lg:hidden"
+          aria-hidden="true"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -101,6 +115,13 @@ export default function DashboardLayout({ children }) {
 
       {/* Sidebar - Mobile */}
       <div
+        id="dashboard-mobile-navigation"
+        ref={mobileSidebarRef}
+        role={sidebarOpen ? "dialog" : undefined}
+        aria-modal={sidebarOpen || undefined}
+        aria-label="Navigation"
+        tabIndex={-1}
+        inert={!sidebarOpen}
         className={`fixed inset-y-0 left-0 z-50 transform py-0 pl-0 lg:hidden transition-transform duration-300 ease-in-out ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
@@ -112,9 +133,13 @@ export default function DashboardLayout({ children }) {
       <main className="relative isolate m-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border-subtle bg-bg shadow-[var(--shadow-elev)] transition-colors duration-300 lg:m-4 lg:ml-0">
         {/* Faint grid background */}
         <div className="landing-grid absolute inset-0 pointer-events-none -z-10" aria-hidden="true" />
-        <Header key={pathname} onMenuClick={() => setSidebarOpen(true)} />
-        <div className={`flex-1 overflow-y-auto custom-scrollbar ${pathname === "/dashboard/basic-chat" ? "" : "p-6 lg:p-10"} ${pathname === "/dashboard/basic-chat" ? "flex flex-col overflow-hidden" : ""}`}>
-          <div className={`${pathname === "/dashboard/basic-chat" ? "flex-1 w-full h-full flex flex-col" : "max-w-7xl mx-auto"}`}>{children}</div>
+        <Header key={pathname} menuOpen={sidebarOpen} onMenuClick={() => setSidebarOpen(true)} />
+        <div data-dialog-scroll-region className={`flex-1 overflow-y-auto custom-scrollbar ${pathname === "/dashboard/basic-chat" ? "" : "p-6 lg:p-10"} ${pathname === "/dashboard/basic-chat" ? "flex flex-col overflow-hidden" : ""}`}>
+          <div className={`${pathname === "/dashboard/basic-chat" ? "flex-1 w-full h-full flex flex-col" : "max-w-7xl mx-auto"}`}>
+            <InputClearContext.Provider value={pathname?.replace(/\/+$/, "") !== "/dashboard/endpoint"}>
+              {children}
+            </InputClearContext.Provider>
+          </div>
         </div>
       </main>
     </div>

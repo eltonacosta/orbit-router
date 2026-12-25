@@ -1,9 +1,82 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useId, useRef } from "react";
 import { cn } from "@/shared/utils/cn";
 import Button from "./Button";
 import Tooltip from "./Tooltip";
+
+const dialogs = [];
+const FOCUSABLE = 'a[href], area[href], button, textarea, input, select, iframe, summary, [contenteditable="true"], [tabindex]';
+
+// Modals, drawers and custom panels share one stack so a nested dialog owns
+// Escape and Tab without unlocking its parent or moving focus behind it.
+export function useDialogBehavior({ isOpen, onClose, panelRef }) {
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!isOpen || !panel) return;
+
+    const previouslyFocused = document.activeElement;
+    const scrollRegion = document.querySelector("[data-dialog-scroll-region]");
+    const bodyOverflow = document.body.style.overflow;
+    const regionOverflow = scrollRegion?.style.overflow;
+    const entry = {
+      panel,
+      restoreScroll() {
+        document.body.style.overflow = bodyOverflow;
+        if (scrollRegion) scrollRegion.style.overflow = regionOverflow;
+      },
+    };
+    dialogs.push(entry);
+    document.body.style.overflow = "hidden";
+    if (scrollRegion) scrollRegion.style.overflow = "hidden";
+
+    const isTop = () => dialogs.at(-1) === entry;
+    const focusable = () => Array.from(panel.querySelectorAll(FOCUSABLE)).filter((el) =>
+      el.tabIndex >= 0 && !el.matches(":disabled, input[type='hidden']") &&
+      !el.closest("[inert], [hidden]") && el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === "visible"
+    );
+    const focusFirst = () => (focusable()[0] || panel).focus({ preventScroll: true });
+    const frame = window.requestAnimationFrame(() => {
+      if (isTop() && !panel.contains(document.activeElement)) focusFirst();
+    });
+
+    const handleKeyDown = (event) => {
+      if (!isTop() || event.defaultPrevented) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        onCloseRef.current?.();
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const items = focusable();
+      const activeIndex = items.indexOf(document.activeElement);
+      if (activeIndex === -1 || (event.shiftKey ? activeIndex === 0 : activeIndex === items.length - 1)) {
+        event.preventDefault();
+        ((event.shiftKey ? items.at(-1) : items[0]) || panel).focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      const wasTop = isTop();
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener("keydown", handleKeyDown);
+      const index = dialogs.indexOf(entry);
+      if (index === 0 && dialogs.length > 1) dialogs[1].restoreScroll = entry.restoreScroll;
+      dialogs.splice(index, 1);
+      if (!dialogs.length) entry.restoreScroll();
+      if (wasTop && previouslyFocused?.isConnected && !panel.contains(previouslyFocused)) {
+        previouslyFocused.focus({ preventScroll: true });
+      }
+    };
+  }, [isOpen, panelRef]);
+}
 
 export default function Modal({
   isOpen,
@@ -16,6 +89,8 @@ export default function Modal({
   showTrafficLights = true,
   className,
 }) {
+  const panelRef = useRef(null);
+  const titleId = useId();
   const sizes = {
     sm: "max-w-sm",
     md: "max-w-md",
@@ -24,22 +99,7 @@ export default function Modal({
     full: "max-w-4xl",
   };
 
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => { document.body.style.overflow = ""; };
-  }, [isOpen]);
-
-  useEffect(() => {
-    const handleEscape = (e) => {
-      if (e.key === "Escape" && isOpen) onClose();
-    };
-    document.addEventListener("keydown", handleEscape);
-    return () => document.removeEventListener("keydown", handleEscape);
-  }, [isOpen, onClose]);
+  useDialogBehavior({ isOpen, onClose, panelRef });
 
   if (!isOpen) return null;
 
@@ -49,10 +109,17 @@ export default function Modal({
       <div
         className="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in"
         onClick={closeOnOverlay ? onClose : undefined}
+        aria-hidden="true"
       />
 
       {/* Modal content */}
       <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        aria-label={title ? undefined : "Dialog"}
+        tabIndex={-1}
         className={cn(
           "relative w-full bg-surface",
           "border border-border-subtle",
@@ -71,6 +138,7 @@ export default function Modal({
                 <div className="hidden md:flex items-center gap-2 mr-4 ml-2">
                   <Tooltip text="Close" position="top" color="#FF5F56">
                     <button
+                      type="button"
                       onClick={onClose}
                       aria-label="Close"
                       title="Close"
@@ -84,14 +152,15 @@ export default function Modal({
                 </div>
               )}
               {title && (
-                <h2 className="text-lg font-semibold text-text-main">{title}</h2>
+                <h2 id={titleId} className="text-lg font-semibold text-text-main">{title}</h2>
               )}
             </div>
-            {/* X button — mobile only */}
+            {/* X button also provides a close control when traffic lights are hidden. */}
             <button
+              type="button"
               onClick={onClose}
               aria-label="Close"
-              className="md:hidden p-1.5 rounded-[10px] text-text-muted hover:bg-surface-2 hover:text-text-main transition-colors"
+              className={cn("p-1.5 rounded-[10px] text-text-muted hover:bg-surface-2 hover:text-text-main transition-colors", showTrafficLights && "md:hidden")}
             >
               <span className="material-symbols-outlined text-[20px]">close</span>
             </button>

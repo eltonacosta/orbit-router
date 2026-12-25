@@ -6,9 +6,8 @@ import { initRuntimeI18n, reloadTranslations } from "./runtime";
 
 export function RuntimeI18nProvider({ children }) {
   const pathname = usePathname();
-
   useEffect(() => {
-    initRuntimeI18n();
+    void initRuntimeI18n();
   }, []);
 
   // Re-process DOM when route changes
@@ -17,7 +16,7 @@ export function RuntimeI18nProvider({ children }) {
       // Double RAF to ensure React has committed changes to DOM
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          reloadTranslations();
+          void reloadTranslations();
         });
       });
     }

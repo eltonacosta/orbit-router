@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useDialogBehavior } from "@/shared/components/Modal";
 import { Card } from "@/shared/components";
 import { AI_PROVIDERS, getProviderAlias } from "@/shared/constants/providers";
 import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
@@ -105,9 +106,15 @@ export function TtsExampleCard({ providerId }) {
 
   // Country picker modal state
   const [modalOpen, setModalOpen]           = useState(false);
+  const languagePickerRef = useRef(null);
+  const languageSearchRef = useRef(null);
+  useDialogBehavior({ isOpen: modalOpen, onClose: () => setModalOpen(false), panelRef: languagePickerRef });
   const [languages, setLanguages]           = useState([]);
   const [modalLoading, setModalLoading]     = useState(false);
   const [modalSearch, setModalSearch]       = useState("");
+  useEffect(() => {
+    if (modalOpen) languageSearchRef.current?.focus({ preventScroll: true });
+  }, [modalOpen]);
   const [modalError, setModalError]         = useState("");
   const [byLang, setByLang]                 = useState({});
   // Language hint (e.g. Gemini/MiMo): guides the spoken language without affecting voice selection
@@ -662,14 +669,19 @@ export function TtsExampleCard({ providerId }) {
           onClick={() => setModalOpen(false)}
         >
           <div
+            ref={languagePickerRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="tts-language-title"
+            tabIndex={-1}
             className="border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 flex flex-col max-h-[80vh]"
             style={{ backgroundColor: "var(--color-bg)", isolation: "isolate" }}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0 rounded-t-xl">
-              <h3 className="text-sm font-semibold">Select Language</h3>
-              <button onClick={() => setModalOpen(false)} className="text-text-muted hover:text-primary transition-colors">
+              <h3 id="tts-language-title" className="text-sm font-semibold">Select Language</h3>
+              <button type="button" aria-label="Close language picker" onClick={() => setModalOpen(false)} className="text-text-muted hover:text-primary transition-colors">
                 <span className="material-symbols-outlined text-[20px]">close</span>
               </button>
             </div>
@@ -677,7 +689,8 @@ export function TtsExampleCard({ providerId }) {
             {/* Search */}
             <div className="px-4 py-2.5 border-b border-border shrink-0">
               <input
-                autoFocus
+                ref={languageSearchRef}
+                aria-label="Search language"
                 value={modalSearch}
                 onChange={(e) => setModalSearch(e.target.value)}
                 placeholder="Search language..."
@@ -695,6 +708,8 @@ export function TtsExampleCard({ providerId }) {
                   {filteredLanguages.map((c) => (
                     <button
                       key={c.code}
+                      type="button"
+                      aria-pressed={selectedLang === c.code}
                       onClick={() => handlePickLanguage(c)}
                       className={`flex items-center justify-between w-full px-3 py-2 rounded-lg text-left hover:bg-sidebar transition-colors ${
                         selectedLang === c.code ? "bg-primary/10 text-primary" : ""

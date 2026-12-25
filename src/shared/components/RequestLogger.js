@@ -45,6 +45,10 @@ export default function RequestLogger() {
           <label className="text-sm font-medium text-text-muted flex items-center gap-2 cursor-pointer">
             <span>Auto Refresh (3s)</span>
             <div
+              type="button"
+              role="switch"
+              aria-checked={autoRefresh}
+              aria-label="Auto-refresh"
               onClick={() => setAutoRefresh(!autoRefresh)}
               className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus:outline-none ${autoRefresh ? "bg-primary" : "bg-bg-subtle border border-border"
                 }`}

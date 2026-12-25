@@ -1,14 +1,16 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 export default function Tooltip({ text, children, position = "top", color }) {
   const anchorRef = useRef(null);
+  const timerRef = useRef(null);
+  useEffect(() => () => window.clearTimeout(timerRef.current), []);
   const [style, setStyle] = useState(null);
 
   // Render via portal + fixed positioning so overflow/scroll ancestors can't clip the bubble
-  const handleMouseEnter = () => {
+  const show = () => {
     const rect = anchorRef.current?.getBoundingClientRect();
     if (!rect) return;
     const midX = rect.left + rect.width / 2;
@@ -21,16 +23,34 @@ export default function Tooltip({ text, children, position = "top", color }) {
     setStyle({ position: "fixed", ...pos });
   };
 
+  const hide = () => {
+    window.clearTimeout(timerRef.current);
+    setStyle(null);
+  };
+  const scheduleShow = () => {
+    window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(show, 500);
+  };
+
   return (
     <div
       ref={anchorRef}
       className="relative inline-flex"
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={() => setStyle(null)}
+      onMouseEnter={scheduleShow}
+      onMouseLeave={hide}
+      onFocus={show}
+      onBlur={hide}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && style) {
+          event.preventDefault();
+          hide();
+        }
+      }}
     >
       {children}
       {style && createPortal(
         <div
+          role="tooltip"
           className={`pointer-events-none z-50 w-max max-w-56 rounded px-2 py-1 text-[11px] leading-snug text-white whitespace-normal ${color ? "" : "bg-gray-900"}`}
           style={{ ...style, ...(color ? { backgroundColor: color } : {}) }}
         >

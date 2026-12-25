@@ -35,7 +35,10 @@ const EDITOR_OPTIONS = {
   automaticLayout: true,
 };
 
+import { useTheme } from "@/shared/hooks/useTheme";
+
 export default function TranslatorPage() {
+  const { isDark } = useTheme();
   const [contents, setContents] = useState({});
   const [expanded, setExpanded] = useState({ 1: true });
   const [loading, setLoading] = useState({});
@@ -276,7 +279,7 @@ export default function TranslatorPage() {
                         setContent(step.id, v || "");
                         if (step.id === 1) detectMeta(v || "");
                       }}
-                      theme="vs-dark"
+                      theme={isDark ? "vs-dark" : "vs"}
                       options={EDITOR_OPTIONS}
                     />
                   </div>
