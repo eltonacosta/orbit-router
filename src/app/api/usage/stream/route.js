@@ -1,68 +1,72 @@
-import { statsEmitter, getActiveRequests } from "@/lib/usageDb";
+import { statsEmitter, getActiveRequests, getActiveProviders } from "@/lib/db/index.js";
 
 export const dynamic = "force-dynamic";
 
-// Live part of the home page: active requests + pending counters only.
-// The initial snapshot is the same lightweight payload as every tick —
-// callers get today's totals via GET /api/dashboard/overview and keep this
-// stream for realtime deltas. Never runs the full getUsageStats() aggregation
-// (full history scans + JSON parsing) per tick: that made every stream event
-// as expensive as the page's first load.
-export async function GET() {
+// Stream only realtime patches. Dashboard overview and usage stats supply
+// aggregates over HTTP; an event must never trigger a full history scan.
+export async function GET(request) {
+  const signal = request?.signal;
   const encoder = new TextEncoder();
-  const state = { closed: false, keepalive: null, send: null, sendPending: null };
+  let closed = false;
+  let keepalive;
+  let onAbort;
+  let send;
+  let sendActivity;
+
+  function cleanup() {
+    if (closed) return;
+    closed = true;
+    if (onAbort) signal?.removeEventListener("abort", onAbort);
+    if (send) {
+      statsEmitter.off("update", send);
+      statsEmitter.off("pending", send);
+    }
+    if (sendActivity) statsEmitter.off("activity", sendActivity);
+    clearInterval(keepalive);
+  }
 
   const stream = new ReadableStream({
-    async start(controller) {
-      state.send = async () => {
-        if (state.closed) return;
+    start(controller) {
+      const fail = (error) => {
+        if (closed) return;
+        cleanup();
+        controller.error(error);
+      };
+      onAbort = () => {
+        if (closed) return;
+        cleanup();
+        controller.close();
+      };
+      if (signal?.aborted) return onAbort();
+      signal?.addEventListener("abort", onAbort, { once: true });
+
+      const enqueue = (frame) => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode(frame));
+        } catch (error) {
+          fail(error);
+        }
+      };
+      send = async () => {
+        if (closed) return;
         try {
           const snapshot = await getActiveRequests();
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(snapshot)}\n\n`));
-        } catch {
-          state.closed = true;
-          statsEmitter.off("update", state.send);
-          statsEmitter.off("pending", state.sendPending);
-          clearInterval(state.keepalive);
+          enqueue(`data: ${JSON.stringify(snapshot)}\n\n`);
+        } catch (error) {
+          fail(error);
         }
       };
-
-      state.sendPending = (pending) => {
-        if (state.closed) return;
-        try {
-          // Same wire shape as before (activeRequests resets while pending),
-          // but without re-sending a full cached stats snapshot.
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ activeRequests: [], pending })}\n\n`));
-        } catch {
-          state.closed = true;
-          statsEmitter.off("update", state.send);
-          statsEmitter.off("pending", state.sendPending);
-          clearInterval(state.keepalive);
-        }
-      };
-
-      await state.send();
-
-      statsEmitter.on("update", state.send);
-      statsEmitter.on("pending", state.sendPending);
-
-      state.keepalive = setInterval(() => {
-        if (state.closed) { clearInterval(state.keepalive); return; }
-        try {
-          controller.enqueue(encoder.encode(": ping\n\n"));
-        } catch {
-          state.closed = true;
-          clearInterval(state.keepalive);
-        }
-      }, 25000);
+      sendActivity = () => enqueue(`event: activity\ndata: ${JSON.stringify(getActiveProviders())}\n\n`);
+      statsEmitter.on("activity", sendActivity);
+      statsEmitter.on("update", send);
+      statsEmitter.on("pending", send);
+      keepalive = setInterval(() => enqueue(": ping\n\n"), 25000);
+      sendActivity();
+      void send();
     },
 
-    cancel() {
-      state.closed = true;
-      statsEmitter.off("update", state.send);
-      statsEmitter.off("pending", state.sendPending);
-      clearInterval(state.keepalive);
-    },
+    cancel: cleanup,
   });
 
   return new Response(stream, {

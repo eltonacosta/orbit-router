@@ -4,24 +4,39 @@ import { useState, useEffect, useRef } from "react";
 import { Card, Button } from "@/shared/components";
 import { CONSOLE_LOG_CONFIG } from "@/shared/constants/config";
 
-const LOG_LEVEL_COLORS = {
-  LOG: "text-green-400",
-  INFO: "text-blue-400",
-  WARN: "text-yellow-400",
-  ERROR: "text-red-400",
-  DEBUG: "text-purple-400",
+const GREEN = "text-[#23D18B]";
+const YELLOW = "text-[#E5E510]";
+const RED = "text-[#F87171]";
+const MAGENTA = "text-[#D9A9EC]";
+const MUTED = "text-[#9CA3AF]";
+
+const LEVEL_COLORS = {
+  log: GREEN,
+  info: "text-blue-400",
+  warn: YELLOW,
+  error: RED,
+  debug: MAGENTA,
 };
 
-function colorLine(line) {
-  const match = line.match(/\[(\w+)\]/g);
-  const levelTag = match ? match[1]?.replace(/\[|\]/g, "") : null;
-  const color = LOG_LEVEL_COLORS[levelTag] || "text-green-400";
-  return <span className={color}>{line}</span>;
+const CONTEXT_COLOR = "text-[#7FB4CA]";
+
+// "[12:34:56] " | symbols before the tag | "[CONTEXT]" | message
+const LINE_RE = /^(\[\d{1,2}:\d{2}:\d{2}\]\s*)?(?:([^\w[\]]*)(\[[A-Za-z][^\]\n]*\]))?([\s\S]*)$/;
+
+function renderEntry({ line, level }) {
+  const [, time, symbol, context, message] = (line || "").match(LINE_RE);
+  return (
+    <span className={LEVEL_COLORS[level] || LEVEL_COLORS.log}>
+      {time && <span className={MUTED}>{time}</span>}
+      {symbol}
+      {context && <span className={CONTEXT_COLOR}>{context}</span>}
+      {message}
+    </span>
+  );
 }
 
 export default function ConsoleLogClient() {
   const [logs, setLogs] = useState([]);
-  const [connected, setConnected] = useState(false);
   const logRef = useRef(null);
 
   const handleClear = async () => {
@@ -35,8 +50,6 @@ export default function ConsoleLogClient() {
 
   useEffect(() => {
     const es = new EventSource("/api/translator/console-logs/stream");
-
-    es.onopen = () => setConnected(true);
 
     es.onmessage = (e) => {
       const msg = JSON.parse(e.data);
@@ -57,8 +70,6 @@ export default function ConsoleLogClient() {
       }
     };
 
-    es.onerror = () => setConnected(false);
-
     return () => es.close();
   }, []);
 
@@ -78,14 +89,16 @@ export default function ConsoleLogClient() {
         </div>
         <div
           ref={logRef}
+          role="log"
+          aria-live="polite"
           className="bg-black rounded-b-lg p-4 text-xs font-mono h-[calc(100vh-220px)] overflow-y-auto"
         >
           {logs.length === 0 ? (
-            <span className="text-text-muted">No console logs yet.</span>
+            <span className={MUTED}>No console logs yet.</span>
           ) : (
             <div className="space-y-0.5">
-              {logs.map((line, i) => (
-                <div key={i}>{colorLine(line)}</div>
+              {logs.map((entry, i) => (
+                <div key={i}>{renderEntry(entry)}</div>
               ))}
             </div>
           )}

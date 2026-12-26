@@ -145,6 +145,42 @@ function formatCreditDate(value) {
   });
 }
 
+// Isolated 1s countdown so the whole Quota page does not re-render each tick.
+function RefreshCountdown({ deadline }) {
+  const [countdown, setCountdown] = useState(REFRESH_INTERVAL_MS / 1000);
+
+  useEffect(() => {
+    let id = null;
+    const update = () => {
+      const remaining = deadline.current ? deadline.current - Date.now() : REFRESH_INTERVAL_MS;
+      setCountdown(Math.max(0, Math.ceil(remaining / 1000)));
+    };
+    const start = () => {
+      update();
+      if (!id) id = setInterval(update, 1000);
+    };
+    const stop = () => {
+      if (id) {
+        clearInterval(id);
+        id = null;
+      }
+    };
+    const onVisibilityChange = () => (document.hidden ? stop() : start());
+    if (!document.hidden) start();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [deadline]);
+
+  return (
+    <span className="text-[10px] text-text-muted tabular-nums">
+      ({countdown}s)
+    </span>
+  );
+}
+
 function formatTimeRemaining(value) {
   if (!value) return "N/A";
   const diffMs = new Date(value).getTime() - Date.now();
@@ -171,7 +207,6 @@ export default function ProviderLimits() {
   const [lastUpdated, setLastUpdated] = useState(null);
   const [hasHydratedAutoRefresh, setHasHydratedAutoRefresh] = useState(false);
   const [refreshingAll, setRefreshingAll] = useState(false);
-  const [countdown, setCountdown] = useState(60);
   const [connectionsLoading, setConnectionsLoading] = useState(true);
   const [deletingId, setDeletingId] = useState(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
@@ -228,8 +263,7 @@ export default function ProviderLimits() {
     providerFilteredConnections: 0,
   });
 
-  const intervalRef = useRef(null);
-  const countdownRef = useRef(null);
+  const refreshDeadline = useRef(null);
   const tickCountRef = useRef(0);
 
   const fetchConnections = useCallback(
@@ -545,7 +579,6 @@ export default function ProviderLimits() {
     if (refreshingAll) return;
 
     setRefreshingAll(true);
-    setCountdown(60);
 
     // Throttle Claude: poll its quota every Nth auto-tick (manual force bypasses)
     const tick = (tickCountRef.current += 1);
@@ -734,63 +767,30 @@ export default function ProviderLimits() {
     updateQuotaVisibility(next, previous);
   }, [quotaVisibility, updateQuotaVisibility]);
 
-  // Auto-refresh interval
   useEffect(() => {
-    if (!hasHydratedAutoRefresh || !autoRefresh) {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-      if (countdownRef.current) {
-        clearInterval(countdownRef.current);
-        countdownRef.current = null;
-      }
-      return;
-    }
+    if (!hasHydratedAutoRefresh || !autoRefresh) return;
 
-    // Main refresh interval
-    intervalRef.current = setInterval(() => {
-      refreshAll();
-    }, REFRESH_INTERVAL_MS);
-
-    // Countdown interval
-    countdownRef.current = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) return 60;
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-      if (countdownRef.current) clearInterval(countdownRef.current);
+    let interval;
+    const stop = () => {
+      clearInterval(interval);
+      interval = undefined;
+      refreshDeadline.current = null;
     };
-  }, [autoRefresh, refreshAll, hasHydratedAutoRefresh]);
-
-  // Pause auto-refresh when tab is hidden (Page Visibility API)
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        if (intervalRef.current) {
-          clearInterval(intervalRef.current);
-          intervalRef.current = null;
-        }
-        if (countdownRef.current) {
-          clearInterval(countdownRef.current);
-          countdownRef.current = null;
-        }
-      } else if (autoRefresh && hasHydratedAutoRefresh) {
-        // Resume auto-refresh when tab becomes visible
-        intervalRef.current = setInterval(() => refreshAll(), REFRESH_INTERVAL_MS);
-        countdownRef.current = setInterval(() => {
-          setCountdown((prev) => (prev <= 1 ? 60 : prev - 1));
-        }, 1000);
-      }
+    const start = () => {
+      if (interval !== undefined) return;
+      refreshDeadline.current = Date.now() + REFRESH_INTERVAL_MS;
+      interval = setInterval(() => {
+        refreshDeadline.current = Date.now() + REFRESH_INTERVAL_MS;
+        void refreshAll();
+      }, REFRESH_INTERVAL_MS);
     };
+    const syncVisibility = () => (document.hidden ? stop() : start());
 
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
     return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      stop();
+      document.removeEventListener("visibilitychange", syncVisibility);
     };
   }, [autoRefresh, refreshAll, hasHydratedAutoRefresh]);
 
@@ -1082,11 +1082,7 @@ export default function ProviderLimits() {
             <span className="hidden text-text-primary sm:inline">
               Auto-refresh
             </span>
-            {autoRefresh && (
-              <span className="text-[10px] text-text-muted tabular-nums">
-                ({countdown}s)
-              </span>
-            )}
+            {autoRefresh && <RefreshCountdown deadline={refreshDeadline} />}
           </button>
 
 

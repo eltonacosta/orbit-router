@@ -45,7 +45,7 @@ export function useDialogBehavior({ isOpen, onClose, panelRef }) {
     });
 
     const handleKeyDown = (event) => {
-      if (!isTop() || event.defaultPrevented) return;
+      if (!isTop() || panel.inert || event.defaultPrevented) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -87,6 +87,7 @@ export default function Modal({
   size = "md",
   closeOnOverlay = true,
   showTrafficLights = true,
+  inert = false,
   className,
 }) {
   const panelRef = useRef(null);
@@ -116,6 +117,7 @@ export default function Modal({
       <div
         ref={panelRef}
         role="dialog"
+        inert={inert}
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
         aria-label={title ? undefined : "Dialog"}
