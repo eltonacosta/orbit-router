@@ -109,7 +109,7 @@ function ProviderListItem({ provider, state }) {
       </div>
       {state === "active" ? (
         <span className="relative flex size-2.5 shrink-0">
-          <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-60" />
+          <span className="absolute inline-flex size-full motion-safe:animate-ping rounded-full bg-success opacity-60" />
           <span className="relative inline-flex size-2.5 rounded-full bg-success" />
         </span>
       ) : (
@@ -124,7 +124,7 @@ ProviderListItem.propTypes = {
   state: PropTypes.oneOf(["active", "error", "last", "ready"]).isRequired,
 };
 
-export default function ProviderTopology({ providers = [], activeRequests = [], pending = {}, lastProvider = "", errorProvider = "" }) {
+export default function ProviderTopology({ providers = [], activeProviders = [], activeRequests = [], pending = {}, lastProvider = "", errorProvider = "" }) {
   const activeProviderCounts = useMemo(() => {
     const counts = new Map();
 
@@ -146,13 +146,14 @@ export default function ProviderTopology({ providers = [], activeRequests = [], 
     return counts;
   }, [activeRequests, pending]);
 
-  const activeSet = useMemo(() => new Set(activeProviderCounts.keys()), [activeProviderCounts]);
+  const activeSet = useMemo(() => new Set([
+    ...activeProviderCounts.keys(),
+    ...activeProviders.map(normalizeProviderId).filter(Boolean),
+  ]), [activeProviderCounts, activeProviders]);
 
   const lastProviderId = normalizeProviderId(lastProvider);
   const errorProviderId = normalizeProviderId(errorProvider);
-  const activeRequestCount = [...activeProviderCounts.entries()].reduce((total, [providerId, count]) => {
-    return activeSet.has(providerId) ? total + count : total;
-  }, 0);
+  const activeRequestCount = [...activeProviderCounts.values()].reduce((total, count) => total + count, 0);
 
   const orderedProviders = useMemo(() => (
     providers
@@ -237,7 +238,7 @@ export default function ProviderTopology({ providers = [], activeRequests = [], 
       ) : (
         <div className="flex-1 overflow-hidden p-4">
           <div className="grid gap-2">
-            <div className={`relative flex items-center gap-3 rounded-[12px] border border-primary/25 bg-primary/5 px-3 py-3 ${activeRequestCount > 0 ? "orbit-routing-active" : ""}`}>
+            <div className={`relative flex items-center gap-3 rounded-[12px] border border-primary/25 bg-primary/5 px-3 py-3 ${activeSet.size > 0 ? "orbit-routing-active" : ""}`}>
               <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-primary/25 bg-primary/10">
                 <img src="/favicon.svg" alt="Orbit Router" className="size-6" />
               </div>
@@ -276,6 +277,7 @@ ProviderTopology.propTypes = {
     name: PropTypes.string,
     nodeName: PropTypes.string,
   })),
+  activeProviders: PropTypes.arrayOf(PropTypes.string),
   activeRequests: PropTypes.arrayOf(PropTypes.shape({
     provider: PropTypes.string,
     model: PropTypes.string,

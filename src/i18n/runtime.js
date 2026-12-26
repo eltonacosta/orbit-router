@@ -12,6 +12,8 @@ let translationVersion = 0;
 let loadVersion = 0;
 let observedBody;
 let observer;
+const translationCache = new Map();
+const translationLoads = new Map();
 
 export const TRANSLATABLE_ATTRIBUTES = ["placeholder", "title", "aria-label", "alt"];
 const ATTRIBUTE_SELECTOR = TRANSLATABLE_ATTRIBUTES.map((name) => `[${name}]`).join(",");
@@ -26,11 +28,25 @@ async function loadTranslations(locale) {
   if (locale === "en") {
     return {};
   }
-  
+  if (translationCache.has(locale)) return translationCache.get(locale);
+
+  let pending = translationLoads.get(locale);
+  if (!pending) {
+    pending = fetch(`/i18n/literals/${locale}.json`)
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+      })
+      .then((data) => {
+        translationCache.set(locale, data);
+        return data;
+      })
+      .finally(() => translationLoads.delete(locale));
+    translationLoads.set(locale, pending);
+  }
+
   try {
-    const response = await fetch(`/i18n/literals/${locale}.json`);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return await response.json();
+    return await pending;
   } catch (err) {
     console.error("Failed to load translations:", err);
     return {};

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Card, Button, Input, Modal, CardSkeleton, Toggle, ConfirmModal } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import useSettingsStore from "@/store/settingsStore";
+import { API_KEY_NAME_MAX_LENGTH, API_KEY_NOTE_MAX_LENGTH } from "@/shared/constants/apiKeys";
 
 export default function EndpointPageClient() {
   const [keys, setKeys] = useState([]);
@@ -14,6 +15,11 @@ export default function EndpointPageClient() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
   const [createdKey, setCreatedKey] = useState(null);
+  const [editKey, setEditKey] = useState(null);
+  const [editName, setEditName] = useState("");
+  const [editNote, setEditNote] = useState("");
+  const [editError, setEditError] = useState("");
+  const [savingKey, setSavingKey] = useState(false);
   const [confirmState, setConfirmState] = useState(null);
   const [requireApiKey, setRequireApiKey] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
@@ -110,7 +116,7 @@ export default function EndpointPageClient() {
     }
   };
 
-  const updateKey = async (id, patch) => {
+  const updateKey = async (id, patch, onError = (err) => setError(err.message)) => {
     setPendingKeys((prev) => new Set(prev).add(id));
     setError("");
     try {
@@ -122,14 +128,48 @@ export default function EndpointPageClient() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Unable to update API key.");
       setKeys((prev) => prev.map((key) => key.id === id ? { ...key, ...patch, ...data.key } : key));
+      return true;
     } catch (err) {
-      setError(err.message);
+      onError(err);
+      return false;
     } finally {
       setPendingKeys((prev) => {
         const next = new Set(prev);
         next.delete(id);
         return next;
       });
+    }
+  };
+
+  const openEditModal = (key) => {
+    setEditKey(key);
+    setEditName(key.name || "");
+    setEditNote(key.note || "");
+    setEditError("");
+  };
+
+  const closeEditModal = () => {
+    if (!savingKey) setEditKey(null);
+  };
+
+  const handleSaveKey = async (event) => {
+    event.preventDefault();
+    const name = editName.trim();
+    const note = editNote.trim();
+    if (!editKey || !name || savingKey) return;
+    const patch = {};
+    if (name !== editKey.name) patch.name = name;
+    if (note !== (editKey.note || "")) patch.note = note || null;
+    if (!Object.keys(patch).length) {
+      closeEditModal();
+      return;
+    }
+    setSavingKey(true);
+    setEditError("");
+    try {
+      if (await updateKey(editKey.id, patch, (err) => setEditError(err.message))) setEditKey(null);
+    } finally {
+      setSavingKey(false);
     }
   };
 
@@ -315,7 +355,7 @@ export default function EndpointPageClient() {
           </div>
         ) : (
           <div>
-            <div className="hidden grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_110px_88px] items-center gap-4 border-b border-border-subtle bg-surface-2/40 px-5 py-3 text-[10px] font-semibold uppercase tracking-wider text-text-muted xl:grid">
+            <div className="hidden grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_110px_120px] items-center gap-4 border-b border-border-subtle bg-surface-2/40 px-5 py-3 text-[10px] font-semibold uppercase tracking-wider text-text-muted xl:grid">
               <span>Name</span>
               <span>Secret key</span>
               <span>Created</span>
@@ -325,12 +365,15 @@ export default function EndpointPageClient() {
               {keys.map((key) => {
                 const active = key.isActive !== false;
                 return (
-                  <div key={key.id} className="grid min-w-0 grid-cols-2 items-center gap-x-5 gap-y-3 px-5 py-4 transition-colors hover:bg-surface-2/25 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_110px_88px]">
+                  <div key={key.id} className="grid min-w-0 grid-cols-2 items-center gap-x-5 gap-y-3 px-5 py-4 transition-colors hover:bg-surface-2/25 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_110px_120px]">
                       <div className="col-span-2 flex min-w-0 items-center gap-3 xl:col-span-1">
                         <span role="img" aria-label={active ? "Active key" : "Paused key"} title={active ? "Active key" : "Paused key"} className={`flex size-10 shrink-0 items-center justify-center rounded-xl border ${active ? "border-success/20 bg-success/10 text-success" : "border-danger/20 bg-danger/10 text-danger"}`}>
                           <span aria-hidden="true" className="material-symbols-outlined text-[21px]">key</span>
                         </span>
-                        <p className="truncate text-sm font-semibold text-text-main" title={key.name}>{key.name}</p>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-text-main" title={key.name}>{key.name}</p>
+                          {key.note && <p className="truncate text-xs text-text-muted" title={key.note}>{key.note}</p>}
+                        </div>
                       </div>
                       <div className="col-span-2 flex min-w-0 flex-wrap items-center gap-2 xl:col-span-1 sm:flex-nowrap">
                         <div className="flex min-w-0 flex-1 items-center overflow-hidden rounded-lg border border-border-subtle bg-bg/70 focus-within:border-primary/40 focus-within:ring-2 focus-within:ring-primary/10">
@@ -350,6 +393,7 @@ export default function EndpointPageClient() {
                         {new Date(key.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
                       </time>
                       <div className="flex items-center justify-end gap-1">
+                        <Button variant="ghost" size="sm" icon="edit" className="w-8 px-0 [&>span]:text-[17px]" disabled={pendingKeys.has(key.id)} onClick={() => openEditModal(key)} aria-label={`Edit key ${key.name}`} title="Edit key" />
                         <Button variant="ghost" size="sm" icon={active ? "pause" : "play_arrow"} loading={pendingKeys.has(key.id)} disabled={pendingKeys.has(key.id)} aria-label={`${active ? "Pause" : "Resume"} key ${key.name}`} title={active ? "Pause key" : "Resume key"} className="w-8 px-0 [&>span]:text-[17px]" onClick={() => {
                           if (active) {
                             setConfirmState({
@@ -375,13 +419,30 @@ export default function EndpointPageClient() {
       <Modal isOpen={showAddModal} title="Create API Key" onClose={closeCreateModal}>
         <form aria-label="Create API key" onSubmit={handleCreateKey} className="flex flex-col gap-5">
           <p className="text-sm leading-6 text-text-muted">Give your key a recognizable name for the app or environment that will use it.</p>
-          <Input id="new-api-key-name" label="Key Name" value={newKeyName} onChange={(event) => setNewKeyName(event.target.value)} placeholder="Production Key" autoFocus disabled={creating} />
+          <Input id="new-api-key-name" label="Key Name" maxLength={API_KEY_NAME_MAX_LENGTH} value={newKeyName} onChange={(event) => setNewKeyName(event.target.value)} placeholder="Production Key" autoFocus disabled={creating} />
           {createError && <p role="alert" className="text-sm text-danger">{createError}</p>}
           <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
             <Button type="button" onClick={closeCreateModal} variant="ghost" disabled={creating}>Cancel</Button>
             <Button type="submit" icon="add" loading={creating} disabled={!newKeyName.trim()}>Create Key</Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal isOpen={!!editKey} title="Edit API Key" onClose={closeEditModal}>
+        {editKey && (
+          <form aria-label="Edit API key" onSubmit={handleSaveKey} className="flex flex-col gap-5">
+            <Input id="edit-api-key-name" label="Key Name" maxLength={API_KEY_NAME_MAX_LENGTH} value={editName} onChange={(event) => setEditName(event.target.value)} autoFocus disabled={savingKey} />
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="edit-api-key-note" className="text-sm font-medium text-text-main">Note (optional)</label>
+              <textarea id="edit-api-key-note" rows={2} maxLength={API_KEY_NOTE_MAX_LENGTH} value={editNote} onChange={(event) => setEditNote(event.target.value)} disabled={savingKey} className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-primary/50" />
+            </div>
+            {editError && <p role="alert" className="text-sm text-danger">{editError}</p>}
+            <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
+              <Button type="button" onClick={closeEditModal} variant="ghost" disabled={savingKey}>Cancel</Button>
+              <Button type="submit" icon="save" loading={savingKey} disabled={!editName.trim()}>Save</Button>
+            </div>
+          </form>
+        )}
       </Modal>
 
       <Modal isOpen={!!createdKey} title="API Key Created" onClose={() => setCreatedKey(null)}>

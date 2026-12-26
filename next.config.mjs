@@ -67,7 +67,7 @@ const nextConfig = {
     // recompiles what changed instead of the whole graph.
     turbopackFileSystemCacheForBuild: true,
     // Tree-shake heavy barrel imports to cut compile + bundle size
-    optimizePackageImports: ["@xyflow/react", "@dnd-kit/core", "@dnd-kit/sortable", "material-symbols", "marked", "recharts"],
+    optimizePackageImports: ["@xyflow/react", "@dnd-kit/core", "@dnd-kit/sortable", "marked", "recharts"],
   },
   webpack: (config, { isServer }) => {
     // Ignore fs/path modules in browser bundle

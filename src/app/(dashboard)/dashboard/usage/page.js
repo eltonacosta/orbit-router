@@ -1,8 +1,8 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import { CardSkeleton, SegmentedControl } from "@/shared/components";
-import UsageStats from "@/shared/components/UsageStats";
+import { SegmentedControl } from "@/shared/components";
+import UsageStats, { UsagePageSkeleton, UsageStatsSkeleton } from "@/shared/components/UsageStats";
 
 const PERIODS = [
   { value: "today", label: "Today" },
@@ -15,7 +15,7 @@ const PERIODS = [
 
 export default function UsagePage() {
   return (
-    <Suspense fallback={<CardSkeleton />}>
+    <Suspense fallback={<UsagePageSkeleton />}>
       <UsageContent />
     </Suspense>
   );
@@ -45,7 +45,7 @@ function UsageContent() {
         />
       </div>
 
-      <Suspense fallback={<CardSkeleton />}>
+      <Suspense fallback={<UsageStatsSkeleton />}>
         <UsageStats period={period} setPeriod={setPeriod} hidePeriodSelector />
       </Suspense>
     </div>

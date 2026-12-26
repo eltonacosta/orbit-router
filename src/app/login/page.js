@@ -2,7 +2,9 @@
 
 import { useState, useEffect } from "react";
 import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
-import { Card, Button, Input } from "@/shared/components";
+import Card from "@/shared/components/Card";
+import Button from "@/shared/components/Button";
+import Input from "@/shared/components/Input";
 
 export default function LoginPage() {
   const [password, setPassword] = useState("");
